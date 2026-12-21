@@ -7,6 +7,7 @@
 ## 目录
 
 1. [概述](#1-概述)
+   - [按角色查询战斗牌堆](#11-按角色查询战斗牌堆)
 2. [快速开始](#2-快速开始)
 3. [命名空间与基础类型](#3-命名空间与基础类型)
 4. [枚举参考](#4-枚举参考)
@@ -28,10 +29,54 @@
 | 行动 | `Intent` 使用 `owner`，`submitIntent()` 只确认入队 | `IntentRequest` 使用 `actor`，`submit()` 返回 `IntentResult` |
 | 选择 | `ChoiceRequest`、`ChoiceAnswer` | `ChoicePrompt`、`submitChoice(requestId, actor, picks)` |
 | 读取状态 | `Battle::state()` 返回 `BattleState` 的只读引用 | `BattleService::view()` 返回 `BattleView` 的只读引用 |
+| 查看牌堆 | `PlayerState` 分别保存抽牌堆、弃牌堆和消耗牌堆 | `BattleService::pile(actor, type)` 按需返回卡牌视图副本 |
 | 观察事件 | `BattleObserver` 接收内部通知 | `pollEvents()` 取走待播放的 `BattleEvent` |
 | 结束 | `Battle::result()` 返回 `BattleResult` 的只读引用 | `BattleService::outcome()` 返回 `BattleOutcome` 的只读引用 |
 
 > **适用范围**　本页描述声明约定和目标运行模型。早期实现只覆盖部分路径。帧调度、触发器、选择恢复等能力应通过对应测试后再接入业务。见[实现差异与验收](battle-layer-behavior-guide.md#10-实现差异与验收)。
+
+### 1.1 按角色查询战斗牌堆
+
+`battle_service_api.hpp` 在 `spire::battle` 命名空间新增 `PileType` 和 `BattleService::pile()`。原有调用签名、`BattleView` 布局及三个牌堆计数字段均保持不变。只显示张数的界面继续使用 `view()`。
+
+```text
+enum class PileType : std::uint8_t { Draw, Discard, Exhaust };
+
+// BattleService 的 public 成员
+std::vector<BattleCardView> pile(EntityId actor, PileType type) const;
+```
+
+| `type` | 对应张数 | 返回顺序 |
+| --- | --- | --- |
+| `PileType::Draw` | `drawPileCount` | 按 `(defId, upgraded, uid)` 升序排列副本。相同定义下，未升级牌在前。列表首尾均不代表下一张牌 |
+| `PileType::Discard` | `discardPileCount` | 按当前弃牌堆的入堆顺序，最早入堆的牌在前 |
+| `PileType::Exhaust` | `exhaustPileCount` | 按当前消耗牌堆的入堆顺序，最早入堆的牌在前 |
+
+- **范围**　`actor` 为 `BattleActorView::id`。在任一稳定点均可查询队伍中存在的角色，包括已结束本阶段行动或已倒地的角色。手牌仍通过 `BattleActorView::hand` 读取。牌堆详情不包含其他区域的牌。
+- **返回值**　每张牌对应一个 `BattleCardView`，保留 `uid`、`defId`、`upgraded`、`type`、`target` 和 `nameKey`。`cost` 取有效升级费用或基础费用，再加实例的 `costDelta`。浏览时不模拟出牌，`previewDamage` 和 `previewBlock` 均为 `-1`。
+- **空结果**　空堆、`kNoEntity`、不存在的角色或无效枚举值均返回空数组。需要区分无效角色和空堆时，先在 `view().party` 中按 ID 检查角色。
+- **只读保证**　查询不推进战斗、不消耗随机数、不改变真实牌序、不生成或取走事件。返回值独立于服务，调用方修改副本不会影响战斗。战斗推进后副本不会自动更新。
+- **可见性**　本次增量始终隐藏抽牌堆的实际顺序，不提供查看下一张牌的开关。调用方负责校验可查看的角色范围。联机时须在发送数据前由权威端执行可见性检查。
+
+#### 接入已有 C++ 工程
+
+[牌堆查询增量补丁](battle-pile-query.patch) 包含工程与文档两份 `battle_service_api.hpp` 的变更、`battle_service.cpp` 的实现、内部视图转换函数和独立测试。补丁面向包含 `include/spire/battle`、`docs`、`src/battle` 的早期工程。已包含该功能的版本无需重复应用。
+
+将补丁保存到该工程根目录，在根目录先执行检查。检查失败时核对基线或确认是否已应用。检查通过后再应用补丁并重新编译战斗库与调用方。
+
+```sh
+git apply --check battle-pile-query.patch
+git apply battle-pile-query.patch
+```
+
+以下命令从 C++ 工程根目录构建并运行独立测试，适用于 Windows PowerShell 和 g++。
+
+```powershell
+g++ -std=c++17 -Iinclude tests/test_battle_piles.cpp src/battle/battle.cpp src/battle/battle_service.cpp src/battle/effect_library.cpp src/battle/damage_calculator.cpp -o test_battle_piles.exe
+if ($LASTEXITCODE -eq 0) { .\test_battle_piles.exe }
+```
+
+窗口打开、刷新与关闭流程见[接入指南第 4.6 节](battle-layer-behavior-guide.md#46-浏览战斗牌堆)。
 
 ## 2. 快速开始
 
@@ -738,6 +783,7 @@ void registerBlock(EffectLibrary& library, EffectTag tag, GrantBlock& effect) {
 
 | 符号 | 类别 | 章节 |
 | --- | --- | --- |
+| `PileType` / `BattleService::pile()` | 对外枚举与只读查询 | 1.1 |
 | `BattleConfig` | 结构体 | 5.1 |
 | `BattleSnapshot` / `PlayerSnapshot` | 结构体 | 5.1 |
 | `CardInstance` / `RelicInstance` / `PotionInstance` | 结构体 | 5.1 |
