@@ -1,0 +1,227 @@
+#include "battle_renderer.hpp"
+#include <algorithm>
+#include <iterator>
+
+namespace spire::render {
+using namespace battle;
+using std::to_string;
+namespace {
+std::optional<std::uint32_t> findHit(const std::vector<Area>& areas, Vec2 local) {
+    for (auto i = areas.rbegin(); i != areas.rend(); ++i)
+        if (i->bounds.containsPoint(local))
+            return i->id;
+    return {};
+}
+} // namespace
+BattleRenderer::BattleRenderer(Node& owner, Appearance look) : host(&owner), style(std::move(look)) {
+    host->retain();
+    root = group(host, "BattleCanvas");
+    fit(root);
+    field = group(root, "Field");
+    hover = group(root, "Hover", 1);
+    drag = group(root, "Targets", 2);
+    cursor = group(root, "Cursor", 3);
+    effects = group(root, "Effects", 4);
+    modal = group(root, "Modal", 5);
+    toast = group(root, "Toast", 6);
+}
+BattleRenderer::~BattleRenderer() {
+    clearProxies();
+    root->removeFromParent();
+    host->release();
+}
+void BattleRenderer::clearProxies() {
+    for (auto* node : proxies)
+        node->removeFromParent();
+    proxies.clear();
+}
+void BattleRenderer::syncButtons() {
+    clearProxies();
+    if (busy)
+        return;
+    // 交互分支只检查 owner->getChildByName()。实际绘制在画布中，直属空节点提供等尺寸包围盒。
+    for (auto& pair : window == Window::None ? board.buttons : modalButtons) {
+        const Rect& r = pair.second;
+        auto* node = group(host, pair.first);
+        node->setPosition(root->getPosition() + r.origin * root->getScale());
+        node->setContentSize({r.size.width * root->getScale(), r.size.height * root->getScale()});
+        proxies.push_back(node);
+    }
+}
+void BattleRenderer::resize() {
+    fit(root);
+    syncButtons();
+}
+void BattleRenderer::setAppearance(Appearance look) {
+    style = std::move(look);
+    if (!busy)
+        present(snapshot);
+    redrawWindow();
+}
+void BattleRenderer::present(const BattleView& v) {
+    if (&v != &snapshot)
+        snapshot = v;
+    if (window == Window::Deck && pileTab &&
+        std::none_of(snapshot.party.begin(), snapshot.party.end(),
+                     [&](const auto& a) { return a.id == pileOwner; }))
+        closeDeck();
+    hoverText.clear();
+    hover->removeAllChildren();
+    board.draw(field, snapshot, selected, style);
+    syncButtons();
+}
+void BattleRenderer::lock(bool value) {
+    busy = value;
+    if (value) {
+        endDrag();
+        setHoveredActor(kNoEntity, {});
+    }
+    modal->setVisible(!busy);
+    syncButtons();
+}
+EntityId BattleRenderer::hitEntity(const Vec2& w) const {
+    if (!blocked())
+        for (auto& pair : board.units)
+            if (pair.second.containsPoint(root->convertToNodeSpace(w)))
+                return pair.first;
+    return kNoEntity;
+}
+BattleRenderer::Hit BattleRenderer::hitCard(const Vec2& w) const {
+    return blocked() ? Hit{} : findHit(board.cards, root->convertToNodeSpace(w));
+}
+BattleRenderer::Hit BattleRenderer::hitPotion(const Vec2& w) const {
+    return blocked() ? Hit{} : findHit(board.potions, root->convertToNodeSpace(w));
+}
+BattleRenderer::Hit BattleRenderer::hitReward(const Vec2& w) const {
+    return !busy && window == Window::Reward ? findHit(rewardAreas, root->convertToNodeSpace(w)) : Hit{};
+}
+void BattleRenderer::setSelectedActor(Id id) {
+    if (selected == id)
+        return;
+    selected = id;
+    if (!busy)
+        present(snapshot);
+}
+void BattleRenderer::setHoveredActor(Id id, const std::vector<ActionOption>& options) {
+    string title, actions;
+    if (!blocked() && !dragging && id != kNoEntity && board.units.count(id)) {
+        title = style.names.count(id) ? style.names.at(id) : "角色 " + to_string(id);
+        for (auto& a : snapshot.party)
+            if (a.id == id) {
+                title += "     生命 " + to_string(a.hp) + " / " + to_string(a.maxHp) + "    格挡 " +
+                         to_string(a.block) + "    能量 " + to_string(a.energy);
+            }
+        for (const auto& e : snapshot.enemies) {
+            if (e.id == id)
+                title += "    生命 " + to_string(e.hp) + " / " + to_string(e.maxHp) + "    格挡 " +
+                         to_string(e.block);
+        }
+        for (const auto& o : options) {
+            auto label =
+                o.kind == ActionKind::EndTurn
+                    ? "结束回合"
+                    : (o.kind == ActionKind::UsePotion ? "药水 " : "卡牌 ") + to_string(o.itemUid);
+            if (!actions.empty())
+                actions += "    ";
+            actions += o.labelKey.empty() ? label : style.tr(o.labelKey);
+        }
+    }
+    const auto key = title + "\n" + actions;
+    if (key == hoverText)
+        return;
+    hoverText = key;
+    hover->removeAllChildren();
+    if (!title.empty()) {
+        plate(hover, box(330, 596, 618, 67));
+        caption(hover, title, box(330, actions.empty() ? 596 : 609, 586, 26), 19);
+        caption(hover, actions, box(330, 582, 586, 23), 17, gold);
+    }
+}
+void BattleRenderer::beginDrag(ActionKind kind, Id actor, Uid item, const std::vector<Id>& targets) {
+    endDrag();
+    if (blocked())
+        return;
+    setHoveredActor(kNoEntity, {});
+    dragging = true;
+    for (auto id : targets)
+        if (board.units.count(id))
+            frame(drag, board.units.at(id), gold, 2);
+    start = {640, 110};
+    auto& areas = kind == ActionKind::PlayCard ? board.cards : board.potions;
+    for (auto& a : areas)
+        if (a.id == item)
+            start = center(a.bounds);
+    ghost = group(drag, "DragPreview");
+    ghost->setPosition(start);
+    for (auto& a : snapshot.party)
+        if (a.id == actor) {
+            if (kind == ActionKind::PlayCard) {
+                for (auto& c : a.hand)
+                    if (c.uid == item)
+                        cardFace(ghost, box(0, 0, 156, 214), c, style,
+                                 style.heroes.count(actor) && style.heroes.at(actor) == "silent");
+            } else
+                for (auto& p : a.potions)
+                    if (p.slot == item)
+                        art(ghost, style.potion(p.defId), box(0, 0, 74, 74));
+        }
+}
+void BattleRenderer::moveDrag(const Vec2& w, Id target, bool legal) {
+    if (!dragging)
+        return;
+    Vec2 point = root->convertToNodeSpace(w);
+    cursor->removeAllChildren();
+    auto col = legal ? aqua : (target == kNoEntity ? gold : coral);
+    if (board.units.count(target))
+        frame(cursor, board.units.at(target), col, 4);
+    auto* line = cocos2d::DrawNode::create();
+    cursor->addChild(line);
+    Vec2 d = point - start;
+    float length = d.length();
+    if (length < 1) {
+        ghost->setPosition(point);
+        return;
+    }
+    Vec2 unit = d / length, side{-unit.y, unit.x};
+    if (target == kNoEntity) {
+        ghost->setPosition(point);
+        return;
+    }
+    ghost->setPosition(start + d * .33f);
+    auto color = cocos2d::Color4F(cocos2d::Color4B(col));
+    for (float i = length * .34f + 75; i < length - 24; i += 14)
+        line->drawDot(start + unit * i, 3.2f, color);
+    line->drawTriangle(point, point - unit * 24 + side * 11, point - unit * 24 - side * 11, color);
+}
+void BattleRenderer::endDrag() {
+    dragging = false;
+    ghost = nullptr;
+    cursor->removeAllChildren();
+    drag->removeAllChildren();
+}
+void BattleRenderer::message(const string& text) {
+    toast->removeAllChildren();
+    auto* note = group(toast);
+    note->setCascadeOpacityEnabled(true);
+    plate(note, box(640, 622, 460, 60));
+    caption(note, text, box(640, 622, 422, 44), 22, coral);
+    note->runAction(cocos2d::Sequence::create(cocos2d::DelayTime::create(1.4f),
+                                              cocos2d::FadeOut::create(.25f),
+                                              cocos2d::RemoveSelf::create(), nullptr));
+}
+void BattleRenderer::showReject(RejectReason r) {
+    static const char* messages[] = {
+        "",         "战斗已经结束", "未找到角色", "角色已倒地", "本回合已结束", "找不到该物品",
+        "能量不足", "当前无法使用", "目标无效",   "药水已使用", "选择已过期",   "当前阶段无法操作"};
+    if (r != RejectReason::None)
+        message(static_cast<unsigned>(r) < std::size(messages) ? messages[static_cast<unsigned>(r)]
+                                                               : "操作被拒绝");
+}
+void BattleRenderer::showRewardReject(ui::RewardRejectReason r) {
+    static const char* messages[] = {"",           "找不到该奖励", "奖励已领取",
+                                     "奖励已失效", "无法领取",     "当前阶段无法领取"};
+    if (r != ui::RewardRejectReason::None)
+        message(static_cast<unsigned>(r) < std::size(messages) ? messages[static_cast<unsigned>(r)]
+                                                               : "无法领取奖励");
+}
+} // namespace spire::render

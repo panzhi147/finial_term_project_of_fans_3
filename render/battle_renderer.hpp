@@ -1,0 +1,89 @@
+#pragma once
+#include "battle_board.hpp"
+#include "battle/interaction/battle_interaction_api.hpp"
+#include <functional>
+
+namespace spire::render {
+class Playback;
+class BattleRenderer final : public battle::ui::IBattleLayoutQuery,
+                             public battle::ui::IBattleUiFeedback {
+    using Id = battle::EntityId;
+    using Uid = std::uint32_t;
+    using Hit = std::optional<Uid>;
+
+  public:
+    // owner 是交互层本身。先解除交互绑定，再销毁本对象。
+    explicit BattleRenderer(Node& owner, Appearance look = {});
+    ~BattleRenderer() override;
+    BattleRenderer(const BattleRenderer&) = delete;
+    BattleRenderer& operator=(const BattleRenderer&) = delete;
+    void resize();
+    void present(const battle::BattleView& snapshot);
+    void setAppearance(Appearance look);
+    const Board& layout() const { return board; }
+    Node* canvas() const { return root; }
+
+    Id hitEntity(const Vec2&) const override;
+    Hit hitCard(const Vec2&) const override;
+    Hit hitPotion(const Vec2&) const override;
+    Hit hitReward(const Vec2&) const override;
+    bool hitDeckScrollArea(const Vec2&) const override;
+    void setHoveredActor(Id, const std::vector<battle::ActionOption>&) override;
+    void setSelectedActor(Id) override;
+    void beginDrag(battle::ActionKind, Id, Uid, const std::vector<Id>&) override;
+    void moveDrag(const Vec2&, Id, bool) override;
+    void endDrag() override;
+    void showReject(battle::RejectReason) override;
+    void showRewardReject(battle::ui::RewardRejectReason) override;
+    void showRewardWindow(const std::vector<battle::ui::RewardView>&) override;
+    void hideRewardWindow() override;
+    void setHoveredReward(Uid) override;
+    void openDeck(const std::vector<battle::BattleCardView>&) override;
+    // B-I 确认可见角色后传入 pile() 副本。关闭及刷新均不改变战斗状态。
+    void openPile(Id actor, battle::PileType type, const std::vector<battle::BattleCardView>& cards);
+    std::optional<battle::PileType> hitPile(const Vec2& world) const;
+    void closeDeck() override;
+    void scrollDeck(float) override;
+    void showChoicePrompt(const battle::ChoicePrompt&) override;
+    void hideChoicePrompt() override;
+    // 交互层目前没有反馈已选项的虚函数。供接入方显式同步，避免渲染自行猜测。
+    void setChoiceHighlights(Uid request, const std::vector<Id>& ids);
+
+  private:
+    friend class Playback;
+    enum class Window { None, Deck, Reward, Choice };
+    Window window = Window::None;
+    bool busy = false, dragging = false;
+    Node *host, *root, *field, *hover, *drag, *cursor, *modal, *toast, *effects;
+    Appearance style;
+    battle::BattleView snapshot;
+    Board board;
+    std::vector<Node*> proxies;
+    std::map<string, Rect> modalButtons;
+    std::vector<Area> rewardAreas;
+    std::vector<battle::ui::RewardView> rewards;
+    std::vector<battle::BattleCardView> deck;
+    battle::ChoicePrompt prompt;
+    std::vector<Id> highlights;
+    Uid hotReward = 0;
+    Id selected = battle::kNoEntity;
+    string hoverText;
+    Id pileOwner = battle::kNoEntity;
+    std::optional<battle::PileType> pileTab;
+    std::map<battle::PileType, Rect> tabs;
+    bool resumeChoice = false;
+    float offset = 0;
+    Vec2 start;
+    Node* ghost = nullptr;
+    void clearProxies();
+    void syncButtons();
+    void lock(bool);
+    void redrawWindow();
+    void drawDeck();
+    void drawRewards();
+    void drawChoice();
+    void closeWindow(Window);
+    void message(const string&);
+    bool blocked() const { return busy || window != Window::None; }
+};
+} // namespace spire::render
