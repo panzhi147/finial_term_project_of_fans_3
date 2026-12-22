@@ -4,7 +4,7 @@
 
 **接入入口**　每场战斗由 R-L 创建一个 `BattleService`。B-I 提交玩家请求，B-R 消费表现事件，R-L 在结束后回写结果，G-L 通过单局事件更新档案。模块编号见[项目开发分工与协作规范](team-responsibilities.md)，战斗核心的调度与效果实现见[战斗层 API 参考](battle-layer-api.md)。
 
-> 下文以公共接口契约为验收依据。早期实现的可用范围及已知差异见[第 10 节](#10-实现差异与验收)。接入前先确认所用版本，尤其是药水、选择与战斗事件。
+> 本版以 `CombatEngine` 为执行核心。已有调用可继续使用，新增内容装配、目标预览、事件实例编号和药水槽位回写。迁移清单见[第 10 节](#10-实现差异与验收)。
 
 ## 目录
 
@@ -53,16 +53,16 @@
 
 | 步骤 | 主责模块 | 交付与检查 |
 | --- | --- | --- |
-| 1. 加载定义 | G-L、B-L | 准备 `ContentRegistry`，校验卡牌、药水、状态、敌人、招式与遭遇引用 |
-| 2. 注册效果 | B-L、G-L | 将效果实现绑定至 `EffectLibrary`，确保库和绑定对象覆盖所有使用它们的战斗 |
+| 1. 加载定义 | G-L、B-L | 调用 `ContentLoader::loadFromDirectory` 加载七张表与可选扩展。加载失败保留原内容并报告原因 |
+| 2. 注册效果 | B-L、G-L | 文件内容直接走原生效果与命名操作，默认构造 `EffectLibrary` 即可。手工配置可绑定效果编号 |
 | 3. 组装输入 | R-L | 建立非空 `BattleSnapshot::party` 和 `BattleConfig`，保留重演所需的初始副本 |
-| 4. 创建服务 | R-L | 调用构造函数，按首个稳定点分派界面。不得假定开局一定进入 `AwaitAction` |
+| 4. 创建服务 | R-L | 调用 `tryCreate`，先检查是否成功。随后按首个稳定点分派界面 |
 | 5. 绑定场景 | B-I、B-R | 借用服务，读取首个视图，取出开场事件。服务的所有权留在 R-L |
 
-以下示例假定依赖库已完成加载和注册。`BattleService` 禁止拷贝，单局对象持有返回的独占指针。
+数据表结构见[内容配置和扩展](battle-content.md)。以下示例假定内容已成功加载。`BattleService` 禁止拷贝，单局对象持有返回的独占指针。
 
 ```cpp
-#include "battle_service_api.hpp"
+#include "spire/battle/battle_service_api.hpp"
 #include <memory>
 #include <utility>
 
@@ -70,9 +70,9 @@ namespace spire::battle::example {
 
 std::unique_ptr<BattleService> startBattle(
     BattleSnapshot snapshot, BattleConfig config,
-    const ContentRegistry& content, const EffectLibrary& effects) {
-    return std::make_unique<BattleService>(
-        std::move(snapshot), config, content, effects);
+    const ContentRegistry& content, const EffectLibrary& effects, std::string& error) {
+    return BattleService::tryCreate(
+        std::move(snapshot), config, content, effects, &error);
 }
 
 }  // namespace spire::battle::example
@@ -102,10 +102,10 @@ std::unique_ptr<BattleService> startBattle(
 
 | 输入 | 填写规则 |
 | --- | --- |
-| `BattleSnapshot::party` | 顺序固定且至少有一名角色。角色 `id` 唯一、稳定且不为 `kNoEntity` |
-| `PlayerSnapshot` | 从本局数据复制 `id`、`hp`、`maxHp`、`deck`、`relics` 和 `potions` |
+| `BattleSnapshot::party` | 顺序固定，支持 1 至 4 名角色。角色 `id` 唯一、稳定且不为 `kNoEntity` |
+| `PlayerSnapshot` | 传入 `id`、`characterId`、`heroClass`、`hp`、`maxHp`、`maxEnergy`、`gold`、`deck`、`relics` 和 `potions` |
 | `CardInstance` | `uid` 标识具体实例，`defId` 指向卡牌定义。同名牌必须可区分。升级与临时费用修正分别存入 `upgraded`、`costDelta` |
-| `BattleConfig` | 设置 `seed`、`act`、`floor`、`room`、`encounter` 和 `ascension`。固定联调场景使用内容库中存在的遭遇编号 |
+| `BattleConfig` | 设置 `seed`、`act`、`floor`、`room`、`encounter` 和 `ascension`。固定联调场景使用真实遭遇编号。传 0 时按幕与房间选取，结果从 `view().encounter` 读取 |
 
 构造时快照按值传入。战斗过程中，R-L 不再通过修改原快照改变战斗，也不根据中间视图提前改写本局的永久牌组或生命值。
 
@@ -123,7 +123,9 @@ std::unique_ptr<BattleService> startBattle(
 | `Hp`、`MaxHp` | 将目标角色的生命值或生命上限**设为** `a` |
 | `Gold` | 将 `a` **加到**对应的金币余额，可为负值 |
 | `AddCard`、`RemoveCard`、`UpgradeCard` | 根据 `card` 和约定的实例匹配规则操作本局牌组。同名卡须避免误删或误升级 |
-| `ConsumePotion` | `a` 是 `PotionId`。同种药水占多个槽位时须约定如何匹配实际消耗的槽位 |
+| `ConsumePotion` | `a` 为 `PotionId`，`b` 为原槽位。仅清空该槽，不移动其他药水 |
+| `GainPotion` | 在槽位 `b` 写入药水 `a`，按产生顺序处理消耗后再次补充 |
+| `RelicCounter` | 把遗物 `a` 的持久计数设为 `b` |
 | `AddRelic` | 将 `a` 解释为 `RelicId`，更新目标角色的遗物 |
 
 ### 3.4 暂停、放弃与重演
@@ -146,7 +148,7 @@ std::unique_ptr<BattleService> startBattle(
 | I6 | 检查出牌资格 | `checkCard(actor, uid)` | 开始拖动前校验费用与行动限制 |
 | I7 | 高亮合法目标 | `options(actor)[i].targets` | 按 `kind`、`actor`、`itemUid` 匹配选项 |
 | I8 | 无目标牌出牌 | `check`/`submit`，`target=kNoEntity` | 仅在操作确认后提交 |
-| I9 | 有目标牌拖拽 | `checkCard` → 拖拽 → `check` → `submit` | 完整链路见 4.3 |
+| I9 | 有目标牌拖拽 | `checkCard` → 拖拽 → `check` → `submit` | 悬停时用 `previewCard(actor, uid, target)` 获取目标相关预览 |
 | I10 | 取消拖拽 | 本地取消，不调用逻辑 | 状态未变 |
 | I11 | 使用药水（拖拽前） | `checkPotion(actor, slot)` | 检查存在、未消耗、可用 |
 | I12 | 使用药水（提交） | `check` → `submit` | `kind=UsePotion` |
@@ -180,7 +182,7 @@ std::unique_ptr<BattleService> startBattle(
 4. **同步。** 提交成功后重新查询 `status()`，按当前稳定点决定下一次操作。输入层不自行移动逻辑手牌、扣费或扣血。
 
 ```cpp
-#include "battle_service_api.hpp"
+#include "spire/battle/battle_service_api.hpp"
 
 namespace spire::battle::example {
 
@@ -211,14 +213,14 @@ IntentResult endTurn(BattleService& service, EntityId actor) {
 
 ### 4.4 回答选择
 
-进入 `AwaitChoice` 后读取 `pendingChoice()`，按值保存提示，使用 `requestId` 避免重复创建弹窗。若状态要求选择但没有提示，记录接入错误，暂停普通操作并检查服务实现。
+一名队员触发选择会暂停全队的普通操作。进入 `AwaitChoice` 后读取 `pendingChoice()`，按值保存提示，使用 `requestId` 避免重复创建弹窗。若状态要求选择但没有提示，记录接入错误，暂停普通操作并检查服务实现。
 
 - 使用原提示中的 `actor` 和 `requestId`。`picks` 填 `ChoiceOption::id`，数量在 `[minPick, maxPick]` 内，且每个编号属于本次候选集。
 - 只有允许零选时才可提交空列表。关闭弹窗不会取消逻辑请求。当前接口没有独立的取消方法。
 - 收到拒绝后重新获取提示，不得把旧答案改为新请求号后自动重发。成功后仍可能立即出现下一次选择。
 
 ```cpp
-#include "battle_service_api.hpp"
+#include "spire/battle/battle_service_api.hpp"
 
 namespace spire::battle::example {
 
@@ -238,7 +240,7 @@ IntentResult answer(BattleService& service, const ChoicePrompt& shown,
 
 ### 4.6 浏览战斗牌堆
 
-接口声明、字段语义及工程增量见 [API 参考第 1.1 节](battle-layer-api.md#11-按角色查询战斗牌堆)。B-I 负责确定角色和牌堆，B-L 提供只读数据，B-R 显示列表与滚动区域。
+接口声明和字段语义见 [API 参考第 5.1 节](battle-layer-api.md#51-按角色查询战斗牌堆)。B-I 负责确定角色和牌堆，B-L 提供只读数据，B-R 显示列表与滚动区域。
 
 1. **显示入口。** 从对应角色的 `drawPileCount`、`discardPileCount`、`exhaustPileCount` 读取张数。点击时记录角色的实体 ID 和 `PileType`，不要把队伍下标或当前行动者列表当作角色 ID。
 2. **打开窗口。** 确认角色仍在 `view().party` 中且允许查看。按窗口页签选择查询类型，把返回的独立副本交给 B-R。若沿用交互设计中的 `getDeckCards()`，由适配器保存当前角色与所选牌堆，并把查询结果传给 `openDeck(cards)`。无需将三个牌堆合并，也无需单独维护牌堆镜像。
@@ -246,7 +248,7 @@ IntentResult answer(BattleService& service, const ChoicePrompt& shown,
 4. **关闭窗口。** 清理本地滚动与选中状态，重新检查 `status()`。浏览不会结束回合、回答选择或取消待选请求。若处于 `AwaitChoice`，返回原选择流程。
 
 ```cpp
-#include "battle_service_api.hpp"
+#include "spire/battle/battle_service_api.hpp"
 
 namespace spire::battle::example {
 
@@ -278,10 +280,10 @@ std::vector<BattleCardView> openPile(const BattleService& service,
 | V3 | 每帧刷新面板 | `view()` | 血量、能量、手牌、敌人意图 |
 | V4 | 消费事件 | `pollEvents()` | 每帧一次，取走即清空 |
 | V5 | 战斗开始演出 | `BattleStarted` 事件 | 首个稳定点前产生 |
-| V6 | 出牌动画 | `CardPlayed` + `view().party[i].hand` 差异 | `payload` 是 CardId |
+| V6 | 出牌动画 | `CardPlayed` + `view().party[i].hand` 差异 | `payload` 是 CardId，`cardUid` 标记实例 |
 | V7 | 抽牌、重洗动画 | `CardDrawn` / `DeckShuffled` | 抽牌：抽牌堆→手牌。重洗：弃牌堆→抽牌堆 |
-| V8 | 弃牌、消耗动画 | `CardDiscarded` / `CardExhausted` | `payload` 是 CardId |
-| V9 | 药水动画 | `PotionUsed` | `payload` 是 PotionId |
+| V8 | 弃牌、消耗动画 | `CardDiscarded` / `CardExhausted` | `payload` 是 CardId，`cardUid` 标记实例 |
+| V9 | 药水动画 | `PotionUsed` | `payload` 是 PotionId，`slot` 标记槽位 |
 | V10 | 伤害飘字 | `Damage` | `amount`、`target` |
 | V11 | 治疗、格挡 | `Heal` / `BlockGain` / `BlockCleared` | 治疗与新增格挡读取 `amount`，清零按 `target` 处理 |
 | V12 | 状态图标 | `StatusApplied` | `payload` 是 StatusId |
@@ -303,7 +305,7 @@ std::vector<BattleCardView> openPile(const BattleService& service,
 | --- | --- |
 | `view().party[i]` | 角色 ID、生命与上限、格挡、能量、存活和结束标记、状态、遗物、药水及牌堆数量 |
 | `view().party[i].hand` | 手牌实例 `uid`、定义 `defId`、费用、升级、目标规则、名称键和预览。预览为 `-1` 时不显示具体数值 |
-| `view().enemies[i]` | 敌方实体与定义编号、生命、格挡、状态及 `intentMove`、`intentTarget`、`intentValue` |
+| `view().enemies[i]` | 敌方实体与定义编号、生命、格挡、状态及 `intentMove`、`intentName`、`intentHits`、`intentBlock`、`intentTargets`、`intentValue` |
 | `view().round`、`view().readyActors` | 当前轮次与可行动角色编号。数组下标仅用于遍历，提交时使用实体 ID |
 
 ### 5.3 事件到表现
@@ -313,13 +315,13 @@ std::vector<BattleCardView> openPile(const BattleService& service,
 | 事件 | 主要字段 | 表现建议 |
 | --- | --- | --- |
 | `BattleStarted` | — | 入场、BGM、开场镜头 |
-| `CardPlayed` | `source`、`payload`=CardId | 手牌飞向中央、卡面放大 |
-| `CardDrawn` | `target`、`amount = 1` | 每张牌产生一个事件，从抽牌堆移入该角色的手牌 |
+| `CardPlayed` | `source`、`cardUid`、`payload`=CardId | 手牌飞向中央、卡面放大 |
+| `CardDrawn` | `target`、`cardUid`、`amount = 1` | 每张牌产生一个事件，从抽牌堆移入该角色的手牌 |
 | `DeckShuffled` | `target`、`amount` | 按实际移入张数播放重洗，先于依赖这次重洗的抽牌 |
-| `CardDiscarded` | `target`、`payload` | 手牌飞向弃牌堆 |
-| `CardExhausted` | `target`、`payload` | 手牌消散、消耗堆 |
-| `PotionUsed` | `source`、`payload`=PotionId | 药水投掷、破碎 |
-| `Damage` | `source`、`target`、`amount` | 受击、飘字、震屏 |
+| `CardDiscarded` | `target`、`cardUid`、`payload` | 手牌飞向弃牌堆 |
+| `CardExhausted` | `target`、`cardUid`、`payload` | 手牌消散、消耗堆 |
+| `PotionUsed` | `source`、`slot`、`payload`=PotionId | 药水投掷、破碎 |
+| `Damage` | `source`、`target`、`amount`、`blocked` | 受击、飘字、震屏 |
 | `Heal` | `target`、`amount` | 绿色数字、光效 |
 | `BlockGain` | `target`、`amount` | 护盾值跳动 |
 | `BlockCleared` | `target` | 回合开始时清除自然归零的格挡。保留格挡时不播放清零动画 |
@@ -339,7 +341,13 @@ std::vector<BattleCardView> openPile(const BattleService& service,
 
 ### 5.5 区分同名卡牌
 
-`CardPlayed.payload` 携带 `CardId`，无法唯一标识手牌实例。优先保留本次成功提交的 `actor` 与 `itemUid`，再对比该角色提交前后的手牌 `uid`。一次结算有多张同名牌离手、生成或返回手牌时，差分可能无法唯一定位。此时使用通用动画。若必须逐张精确关联，应由 B-L 与 B-R 共同扩展事件契约。
+`CardPlayed.source` 和 `cardUid` 唯一定位该角色打出的实例，`payload` 供查找卡牌定义。抽牌、弃牌和消耗使用 `target` 与 `cardUid`。普通出牌进入弃牌堆不保证额外发出 `CardDiscarded`，播放结束时以最新牌堆和手牌视图为准。
+
+### 5.6 悬停预览与多人意图
+
+`previewCard(actor, uid, target)` 不扣费、不消耗随机数，也不清空事件。无效请求返回空值，及时撤下旧提示。预览是针对当前目标的估计值，不能据此更新实际生命。多段、连锁和条件效果以服务结算为准。
+
+敌方同时攻击多人时，`intentTargets` 列出目标，`intentTarget` 仅在单目标时有效。优先从 `intentName`、`intentHits` 和 `intentBlock` 绘制招式信息。`intentValue` 为首名存活目标的单击估值。每个角色的受击数值和格挡吸收量以对应 `Damage` 事件为准。
 
 ## 6. 全局层
 
@@ -424,7 +432,7 @@ G-L 负责应用启动与跨局数据管理。R-L 将本场结果应用到单局
 每场战斗创建一个 `SceneStep`。场景在逻辑线程的每次更新中调用一次 `tick()`，随后将控制权交回 Cocos2d-x。`Port` 是示例定义的场景适配接口，由单局、交互和渲染代码共同实现。它不属于 `BattleService` 的公共声明。
 
 ```cpp
-#include "battle_service_api.hpp"
+#include "spire/battle/battle_service_api.hpp"
 #include <utility>
 
 namespace spire::battle::example {
@@ -483,23 +491,22 @@ public:
 
 ## 10. 实现差异与验收
 
-### 10.1 早期实现的适用范围
+### 10.1 本版的验证边界
 
-下表依据早期工程的 `src/battle/battle.cpp` 与 `src/battle/battle_service.cpp`。它记录该实现与公共接口的差异，供迁移和联调使用。使用其他版本时，以该版本的实现和测试重新核对。
-
-| 能力 | 早期实现表现 | 接入要求 |
+| 能力 | 当前实现 | 联调要求 |
 | --- | --- | --- |
-| 遭遇生成 | 直接根据 `config.encounter` 查询定义 | 提供有效的固定遭遇编号，验证生成逻辑后再使用 `kNoEncounter` |
-| 卡牌检查与目标 | `checkCard()` 代入首个存活敌人执行检查，目标枚举只专门处理 `SingleEnemy` | 分别验证拖动前校验、友方目标和无须指定目标的牌 |
-| 药水 | `checkPotion()` 固定拒绝，`options()` 未列出药水动作 | 补齐选项生成、槽位检查、实际消耗及战后回写后开放操作 |
-| 待选择 | `pendingChoice()` 返回空值，`submitChoice()` 固定拒绝 | 在启用选择型效果前验证正确回答、错误回答、重复回答和连续选择 |
-| 事件队列 | 服务只显式加入 `BattleStarted`，其余战斗过程未完整转为表现事件 | 初期以视图核对状态，事件接通后再验收动画和音效 |
-| 视图与预览 | 角色状态、遗物、药水和部分费用修正未完整投影到视图 | 用含升级、临时改费和状态修正的固定场景核对预览与实扣 |
-| 结算与统计 | 核心结束路径设置胜负并将初始种子赋给 `finalSeed`，未完整汇总变更与统计 | 分别验证胜负、生命回写、药水消耗和统计。不得依赖 `finalSeed` 恢复随机流 |
+| 数据加载 | JSON 基础表和按文件名合并的扩展，定义编号与表中行序无关 | 先校验 `tryCreate` 返回值，加载失败时显示错误 |
+| 操作 | 单体、群体、友方、费用、药水和选择按当前稳定点判断 | 渲染或网络延迟后重新校验，禁止提前扣费 |
+| 多人 | 每名队员独立结束，选择期间全队暂停 | 选择面板绑定请求指定的角色，不能固定为队伍首位 |
+| 事件 | 开场、出牌、抽弃、消耗、药水、状态、受击、回合与收尾等由事件队列提供 | 渲染层唯一消费，已取走的批次由表现层保留 |
+| 结算 | 输出最终生命、上限、药水槽位、金币和遗物计数变化，按实际变化生成 | R-L 自行保证一次应用，并另外处理关卡奖励 |
+| 工程范围 | 不包含场景生命周期、联机收发、动画、地图选项执行、存档和成就 | 仍需由对应层执行以下跨模块验收 |
+
+自动回归使用 [60 个公共接口场景](battle/logic/battle-tests/README.md)。[独立集成测试](battle/logic/tests/native_integration.cpp) 扩展检查真实角色和遭遇、第二名队员的选择、击杀奖励、外部扩展及内容重载。
 
 ### 10.2 联调验收清单
 
-以下为目标行为。首轮固定数据及 A01 至 A06 用例见[项目开发分工与协作规范](team-responsibilities.md)。
+以下为团队联调清单，自动测试通过后仍需在游戏界面中核对。首轮固定数据及 A01 至 A06 用例见[项目开发分工与协作规范](team-responsibilities.md)。
 
 - [ ] **开场与查询**　组装非空队伍，核对首个稳定点、手牌、能量和敌方意图。连续查询不扣费、不改变牌序。
 - [ ] **普通攻击**　角色 `11` 使用实例 `301` 攻击目标 `81`。攻击值 8，目标初始生命 12、格挡 3。确认最终生命 7、格挡 0，能量与手牌只变化一次。编号为测试数据，实际请求取自视图。
@@ -516,6 +523,8 @@ public:
 
 | 调用目的 | 调用 |
 | --- | --- |
+| 安全创建服务 | `BattleService::tryCreate(...)` |
+| 查询指定目标的手牌预览 | `previewCard(actor, uid, target)` |
 | 查询当前阶段 | `status()` |
 | 查询可行动角色 | `view().readyActors` |
 | 读取手牌与敌方意图 | `view()` |
