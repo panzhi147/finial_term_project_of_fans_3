@@ -1,6 +1,8 @@
 # 单局层接入说明
 
-[分工文档第 3 节](team-responsibilities.md)规定战斗服务的所有权和事件读取顺序。[行为指导书第 3 节](battle-layer-behavior-guide.md)说明输入、结算与重演。
+[单局层 API 参考](run-layer-api.md) · [单局层行为指南](run-layer-behavior-guide.md) · [配套战斗层 API](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle-layer-api.md)
+
+[分工文档第 3 节](team-responsibilities.md)规定战斗服务的所有权和事件读取顺序。[行为指导书第 3 节](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle-layer-behavior-guide.md)说明输入、结算与重演。
 
 ## 文件与依赖
 
@@ -14,7 +16,7 @@
 2. B-I 和 B-R 通过 `match.battle()` 借用同一个服务。B-I 负责操作和选择，暂停时停止提交。B-R 独占事件队列，读取视图，分发表现事件。
 3. 开场和操作后检查 `match.battleFinished()`。返回 true 后停止输入，服务仍存在，页面仍为 Battle。
 4. B-R 播完收尾或明确跳过。交互层、渲染层解除回调并放弃所有借用引用后，由场景协调者调用 `match.finishBattle()`。借出的指针在成功结算后失效。
-5. 单局层按角色 ID 回写胜负双方的结果。成功时返回 Applied，普通胜利进入 Reward，失败或最终战进入 Result。重复调用返回 NoBattle。Pending 表示尚未结束。InvalidDelta 时恢复队伍，保留战斗服务，进入 Error。
+5. 单局层按角色 ID 在胜利和失败时都回写结果。成功时返回 Applied，普通胜利进入 Reward，失败或最终战进入 Result。重复调用返回 NoBattle。Pending 表示尚未结束。InvalidDelta 时恢复队伍，保留战斗服务，进入 Error。
 6. 每名队员通过 `match.apply({CommandType::Reward, id, index})` 领取一次奖励。全部领取后推进关卡。全局层通过 `match.subscribe(...)` 接收已确认的结果，按事件中的统计更新档案。
 
 未结束的战斗允许主动放弃。先解除场景引用，再调用 `match.abandonBattle()`，成功时进入 Abandoned，保留战前队伍，不读取结果或发布胜负事件。
