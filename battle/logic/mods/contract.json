@@ -1,0 +1,24 @@
+{
+  "cards": [
+    {
+      "id": "test_exhaust",
+      "apiId": 65000,
+      "name": "消耗测试牌",
+      "cardClass": "Fixture",
+      "type": "Skill",
+      "rarity": "Special",
+      "target": "Self",
+      "cost": 0,
+      "upgradedCost": 0,
+      "exhaust": true,
+      "upgradedExhaust": true,
+      "desc": "获得 1 点格挡并消耗自身。",
+      "effects": [
+        {
+          "op": "block",
+          "value": 1
+        }
+      ]
+    }
+  ]
+}
