@@ -592,14 +592,14 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
         actions_.emplaceBottom<ApplyPowerAction>(false, target, PowerId::Weak, card.magic(), false, pid);
     } else if (id == "survivor") {
-        actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::DiscardFromHand, 1,
-                                                          "生存者：选择 1 张手牌丢弃", pid);
+        actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::DiscardFromHand, card.choiceRange(1),
+                                                          "生存者：选择 {count} 张手牌丢弃", pid);
     } else if (id == "backflip") {
         actions_.emplaceBottom<DrawCardsAction>(card.magic(), pid);
     } else if (id == "acrobatics") {
         actions_.emplaceBottom<DrawCardsAction>(card.magic(), pid);
-        actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::DiscardFromHand, 1,
-                                                          "杂技：选择 1 张手牌丢弃", pid);
+        actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::DiscardFromHand, card.choiceRange(1),
+                                                          "杂技：选择 {count} 张手牌丢弃", pid);
     } else if (id == "bane") {
         const Monster* m = findMonster(target);
         const int dmg = previewDamageFor(pid, card, m);
@@ -614,8 +614,8 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         const int dmg = previewDamageFor(pid, card, findMonster(target));
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
         actions_.emplaceBottom<DrawCardsAction>(1, pid);
-        actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::DiscardFromHand, 1,
-                                                          "投掷匕首：选择 1 张手牌丢弃", pid);
+        actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::DiscardFromHand, card.choiceRange(1),
+                                                          "投掷匕首：选择 {count} 张手牌丢弃", pid);
     } else if (id == "deadly_poison") {
         actions_.emplaceBottom<ApplyPoisonAction>(target, card.magic(), false, pid);
     } else if (id == "dodge_and_roll") {
@@ -633,8 +633,8 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
     } else if (id == "prepared") {
         actions_.emplaceBottom<DrawCardsAction>(card.magic(), pid);
         actions_.emplaceBottom<RequestCardChoiceAction>(
-            CardChoicePurpose::DiscardFromHand, card.magic(),
-            card.upgraded ? "早有准备+：选择 2 张手牌丢弃" : "早有准备：选择 1 张手牌丢弃", pid);
+            CardChoicePurpose::DiscardFromHand, card.choiceRange(card.magic()),
+            card.displayName() + "：选择 {count} 张手牌丢弃", pid);
     } else if (id == "quick_slash") {
         const int dmg = previewDamageFor(pid, card, findMonster(target));
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
@@ -732,8 +732,8 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
     } else if (id == "headbutt") {
         const int dmg = previewDamageFor(pid, card, findMonster(target));
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
-        actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::PutDiscardOnDrawTop, 1,
-                                                          "头槌：选择弃牌堆中 1 张牌放到抽牌堆顶", pid);
+        actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::PutDiscardOnDrawTop, card.choiceRange(1),
+                                                          "头槌：选择弃牌堆中 {count} 张牌放到抽牌堆顶", pid);
     } else if (id == "heavy_blade") {
         const int dmg = previewDamageFor(pid, card, findMonster(target));
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
@@ -762,8 +762,8 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         if (card.upgraded) {
             actions_.emplaceBottom<UpgradeHandAction>(true, pid);
         } else {
-            actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::UpgradeInHand, 1,
-                                                              "武装：选择 1 张手牌升级", pid);
+            actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::UpgradeInHand, card.choiceRange(1),
+                                                              "武装：选择 {count} 张手牌升级", pid);
         }
     } else if (id == "flex") {
         actions_.emplaceBottom<ApplyPowerAction>(true, MonsterInstanceId::invalid(), PowerId::Strength, card.magic(), false, pid);
@@ -772,15 +772,15 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         actions_.emplaceBottom<DrawCardsAction>(1, pid);
     } else if (id == "true_grit") {
         if (card.upgraded) {
-            actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::ExhaustFromHand, 1,
-                                                              "坚毅+：选择 1 张手牌消耗", pid);
+            actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::ExhaustFromHand, card.choiceRange(1),
+                                                              "坚毅+：选择 {count} 张手牌消耗", pid);
         } else {
             actions_.emplaceBottom<ExhaustRandomHandAction>(1, pid);
         }
     } else if (id == "warcry") {
         actions_.emplaceBottom<DrawCardsAction>(card.magic(), pid);
-        actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::PutHandOnDrawTop, 1,
-                                                          "战吼：选择 1 张手牌放到抽牌堆顶", pid);
+        actions_.emplaceBottom<RequestCardChoiceAction>(CardChoicePurpose::PutHandOnDrawTop, card.choiceRange(1),
+                                                          "战吼：选择 {count} 张手牌放到抽牌堆顶", pid);
     } else if (id == "hemokinesis") {
         actions_.emplaceBottom<DamageAction>(MonsterInstanceId::invalid(), card.magic(), DamageType::HpLoss, true, true, MonsterInstanceId::invalid(), pid);
         const int dmg = previewDamageFor(pid, card, findMonster(target));
@@ -1769,9 +1769,9 @@ void CombatEngine::addDiscoveryCard(bool zeroCostThisTurn, PlayerId actorId) {
     publishPileCounts(*s);
 }
 
-void CombatEngine::beginCardChoice(CardChoicePurpose purpose, int count, const std::string& promptTitle, PlayerId actorId) {
+void CombatEngine::beginCardChoice(CardChoicePurpose purpose, PickRange range, const std::string& promptTitle, PlayerId actorId) {
     PlayerCombatSlot* s = slotFor(actorId);
-    if (!s || isCombatOver() || count <= 0) return;
+    if (!s || isCombatOver() || !range.valid() || range.maxPick == 0) return;
 
     std::vector<CardInstance> candidates;
     if (purpose == CardChoicePurpose::PutDiscardOnDrawTop) {
@@ -1786,8 +1786,10 @@ void CombatEngine::beginCardChoice(CardChoicePurpose purpose, int count, const s
 
     if (candidates.empty()) return;
 
-    const int req = std::min(count, static_cast<int>(candidates.size()));
-    if (static_cast<int>(candidates.size()) <= req) {
+    const int available = static_cast<int>(candidates.size());
+    // Preserve the forced-all rule only when the lower bound consumes every candidate.
+    // With [0, N] even a single candidate must still be optional.
+    if (available <= range.minPick) {
         std::vector<CardInstanceId> autoIds;
         autoIds.reserve(candidates.size());
         for (const auto& c : candidates) autoIds.push_back(c.uid);
@@ -1797,11 +1799,19 @@ void CombatEngine::beginCardChoice(CardChoicePurpose purpose, int count, const s
 
     s->pendingChoice.active = true;
     s->pendingChoice.purpose = purpose;
-    s->pendingChoice.requiredCount = req;
+    s->pendingChoice.minPick = range.minPick;
+    s->pendingChoice.maxPick = std::min(range.maxPick, available);
     s->pendingChoice.promptTitle = promptTitle;
+    auto& title = s->pendingChoice.promptTitle;
+    const auto pos = title.find("{count}");
+    if (pos != std::string::npos) {
+        std::string count = std::to_string(range.minPick);
+        if (range.minPick != s->pendingChoice.maxPick) count += "～" + std::to_string(s->pendingChoice.maxPick);
+        title.replace(pos, 7, count);
+    }
     s->pendingChoice.candidates = std::move(candidates);
     fsm_.transitionTo(CombatPhase::WaitingForCardChoice);
-    bus_.publish(CardChoiceRequestedEvent{purpose, req, promptTitle});
+    bus_.publish(CardChoiceRequestedEvent{purpose, s->pendingChoice.minPick, s->pendingChoice.maxPick, title});
 }
 
 bool CombatEngine::resolvePendingCardChoice(const std::vector<CardInstanceId>& chosenUids) {
@@ -1811,7 +1821,8 @@ bool CombatEngine::resolvePendingCardChoice(const std::vector<CardInstanceId>& c
 bool CombatEngine::resolvePendingCardChoiceAs(PlayerId actorId, const std::vector<CardInstanceId>& chosenUids) {
     PlayerCombatSlot* s = slotFor(actorId);
     if (!s || !s->pendingChoice.active) return false;
-    if (static_cast<int>(chosenUids.size()) != s->pendingChoice.requiredCount) return false;
+    const PickRange range{s->pendingChoice.minPick, s->pendingChoice.maxPick};
+    if (!range.accepts(chosenUids.size())) return false;
 
     for (std::size_t i = 0; i < chosenUids.size(); ++i) {
         if (!chosenUids[i].isValid()) return false;

@@ -51,7 +51,10 @@ BattleService::Impl::Impl(BattleSnapshot snapshot, BattleConfig config,
         for (const auto& c : row.deck) {
             require(c.uid && c.uid<UINT32_MAX-1024 && seen.insert(c.uid).second,"Invalid or duplicate card uid");
             require(catalog->cards.count(c.defId),"Unknown deck card "+std::to_string(c.defId));
-            deck.push_back({CardInstanceId(c.uid),catalog->cards.at(c.defId),c.upgraded,c.costDelta});
+            require(validPickPair(c.minPick,c.maxPick),"Invalid minPick/maxPick for card uid "+std::to_string(c.uid));
+            auto& instance=deck.emplace_back(::spire::CardInstance{CardInstanceId(c.uid),catalog->cards.at(c.defId),c.upgraded,c.costDelta});
+            instance.minPick=c.minPick;
+            instance.maxPick=c.maxPick;
         }
         for (const auto& r : row.relics) {
             require(catalog->relics.count(r.defId),"Unknown relic "+std::to_string(r.defId));
@@ -213,7 +216,8 @@ ServiceStatus BattleService::Impl::advance() {
             auto& q=prompt.emplace();
             q.requestId=++requestSequence;
             q.actor=p.uid.value();
-            q.minPick=q.maxPick=choice.requiredCount;
+            q.minPick=choice.minPick;
+            q.maxPick=choice.maxPick;
             q.promptKey=choice.promptTitle;
             for (const auto& card : choice.candidates)
                 q.options.push_back({card.uid.value(),content.card(card.def()->apiId).key});
@@ -397,7 +401,7 @@ IntentResult BattleService::submitChoice(std::uint32_t request,EntityId actor,co
     if (finished()) return result(Reason::BattleFinished);
     const auto& q=impl_->prompt;
     if (!q) return result(Reason::WrongPhase);
-    if (q->actor!=actor || q->requestId!=request || picks.size()!=static_cast<std::size_t>(q->minPick))
+    if (q->actor!=actor || q->requestId!=request || !PickRange{q->minPick,q->maxPick}.accepts(picks.size()))
         return result(Reason::ChoiceMismatch);
     std::vector<CardInstanceId> cards;
     for (auto uid : picks) cards.emplace_back(uid);

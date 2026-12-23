@@ -82,10 +82,29 @@
 | 伤害 | `damage`、`damage_all`、`damage_random` | `value`、`hits`，涉及单体时配合 `SingleEnemy`。`useCardStat` 为真时改从卡牌数值字段读取 |
 | 防御、恢复 | `block`、`heal` | `value`，目标可用 `Self`、`SingleAlly` 或 `AllAllies` |
 | 抽牌、资源 | `draw`、`gain_energy`、`gain_stars`、`forge`、`summon_osty` | `value` 表示数量 |
-| 对象选择 | `choose_discard`、`choose_exhaust` | `value` 指定选择张数。候选不多于所需张数时自动处理全部候选 |
+| 对象选择 | `choose_discard`、`choose_exhaust` | 使用 `minPick` 和 `maxPick` 设置闭区间。旧配置可继续使用 `value` 指定固定张数 |
 | 随机与变更 | `discard_random`、`exhaust_random`、`upgrade_hand`、`lose_hp` | 数量或开关由 `value` 提供 |
 | 状态 | `apply_power_target`、`apply_power_self`、`apply_power_all` | `param` 是已登记状态名，例如 `Vulnerable`，`value` 是增量 |
 | 临时生成 | `add_temp_card` | `param` 是卡牌字符串 ID，`hits` 是张数，`dest` 选择手牌、抽牌堆或弃牌堆 |
+
+#### 选牌数量
+
+例如，下面的效果让玩家从手牌中弃置 0～2 张，升级后弃置 1～3 张。把它放进卡牌的 `effects` 数组即可。改为 `choose_exhaust` 会消耗所选牌。
+
+```json
+{
+  "op": "choose_discard",
+  "minPick": 0,
+  "maxPick": 2,
+  "upgradedMinPick": 1,
+  "upgradedMaxPick": 3
+}
+```
+
+- 基础字段和升级字段分别成对填写，每对须满足 `0 <= 下限 <= 上限`，且为整数。省略升级范围会继承同一层的基础范围。配置 `[0,0]` 会直接跳过该选牌步骤。
+- 战斗按实例覆盖、单个效果、卡牌定义的顺序查找范围。实例覆盖适用于该实例的每次选牌。若一张牌有多次不同的选牌，建议分别在效果上填写。对内置牌可直接在卡牌行配置范围，例如“早有准备”基础为 `[1,1]`，升级为 `[2,2]`。`magic` 仍独立控制抽牌数量。
+- 未提供范围时，原有选牌效果沿用正整数 `value` 和 `upgradedValue`，内存组装的效果沿用 `EffectSpec::a`，原生卡牌保留原有张数。只设置范围不会给普通卡牌新增选牌效果。
+- 实际可选数量受候选集限制。下限已达到或超过可选张数时直接处理所有候选。允许零选时，即使只剩一张候选，也会等待玩家确认。没有候选时直接继续。
 
 `exhaust` 与 `upgradedExhaust` 分别决定基础版和升级版是否消耗。`ethereal`、`retain`、`innate` 分别影响回合结束处理、保留和开场抽取。新增复杂机制可在 [DeveloperApi.cpp](battle/logic/src/battle/DeveloperApi.cpp) 扩展命名动作，或在核心中增加专用处理。扩展动作列表时同步更新 [content_loader.cpp](battle/logic/src/battle/content_loader.cpp) 的校验和测试。
 

@@ -17,6 +17,8 @@ struct CardEffectOp {
     std::string param;
     std::string dest = "Discard";
     bool useCardStat = false;
+    std::optional<int> minPick{}, maxPick{};
+    std::optional<int> upgradedMinPick{}, upgradedMaxPick{};
 };
 
 struct MonsterStartPowerSpec {
@@ -82,6 +84,8 @@ struct CardDef {
     std::string upgradedDesc;
     std::vector<CardEffectOp> customEffects;
     std::vector<CardEffectOp> upgradedEffects;
+    std::optional<int> minPick{}, maxPick{};
+    std::optional<int> upgradedMinPick{}, upgradedMaxPick{};
 };
 
 struct MonsterDef {

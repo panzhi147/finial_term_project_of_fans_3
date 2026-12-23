@@ -200,7 +200,8 @@ struct CombatEndedEvent {
 
 struct CardChoiceRequestedEvent {
     CardChoicePurpose purpose = CardChoicePurpose::DiscardFromHand;
-    int requiredCount = 1;
+    int minPick = 1;
+    int maxPick = 1;
     std::string promptTitle;
 };
 

@@ -18,6 +18,22 @@ const CardDef* CardInstance::def() const {
     return ContentDatabase::instance().findCard(defId);
 }
 
+PickRange CardInstance::choiceRange(int legacyCount, const CardEffectOp* effect) const {
+    // Read the current upgrade state at play time, including in-combat upgrades.
+    if (minPick && maxPick) return {*minPick, *maxPick};
+    if (effect) {
+        if (upgraded && effect->upgradedMinPick && effect->upgradedMaxPick)
+            return {*effect->upgradedMinPick, *effect->upgradedMaxPick};
+        if (effect->minPick && effect->maxPick) return {*effect->minPick, *effect->maxPick};
+    }
+    if (const auto* d = def()) {
+        if (upgraded && d->upgradedMinPick && d->upgradedMaxPick)
+            return {*d->upgradedMinPick, *d->upgradedMaxPick};
+        if (d->minPick && d->maxPick) return {*d->minPick, *d->maxPick};
+    }
+    return {legacyCount, legacyCount};
+}
+
 std::string CardInstance::displayName() const {
     const auto* d = def();
     if (!d) return defId;

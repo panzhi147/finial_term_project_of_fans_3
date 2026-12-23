@@ -116,7 +116,8 @@ std::uint16_t index(std::unordered_map<std::uint16_t,std::string>& map,int id,co
     require(map.emplace(id,key).second, "Duplicate apiId "+std::to_string(id)+" for "+key);
     return static_cast<std::uint16_t>(id);
 }
-void validateEffects(const ::spire::ContentDatabase& db, const ::spire::CardDef& card, const std::vector<CardEffectOp>& effects) {
+void validateEffects(const ::spire::ContentDatabase& db, const ::spire::CardDef& card, bool upgraded) {
+    const auto& effects=upgraded ? card.upgradedEffects : card.customEffects;
     static const std::set<std::string> ops{
         "damage","damage_all","damage_random","block","draw","gain_energy","gain_stars","heal","summon_osty",
         "forge","add_temp_card","lose_hp","choose_discard","choose_exhaust","discard_random","exhaust_random",
@@ -129,8 +130,16 @@ void validateEffects(const ::spire::ContentDatabase& db, const ::spire::CardDef&
             PowerId id;
             require(DeveloperApi::parsePowerId(ef.param,id),card.id+" unknown power "+ef.param);
         }
-        if (ef.op=="choose_discard" || ef.op=="choose_exhaust")
-            require(ef.value>0 && ef.upgradedValue>0,card.id+" invalid choice count");
+        require(validPickPair(ef.minPick,ef.maxPick) && validPickPair(ef.upgradedMinPick,ef.upgradedMaxPick),
+                card.id+" invalid effect minPick/maxPick");
+        if (ef.op=="choose_discard" || ef.op=="choose_exhaust") {
+            const bool hasRange=ef.minPick || card.minPick;
+            if (!upgraded)
+                require(hasRange || (ef.useCardStat ? card.magic : ef.value)>0,card.id+" missing choice count");
+            if (upgraded || card.upgradedEffects.empty())
+                require(hasRange || ef.upgradedMinPick || card.upgradedMinPick ||
+                        (ef.useCardStat ? card.upgradedMagic : ef.upgradedValue)>0,card.id+" missing upgraded choice count");
+        }
     }
 }
 
@@ -158,8 +167,14 @@ void project(detail::Catalog& cat, ContentRegistry& out) {
         c.xCost=row.xCost;
         c.starCost=row.starCost;
         c.upgradedStarCost=row.upgradedStarCost;
-        validateEffects(db,row,row.customEffects);
-        validateEffects(db,row,row.upgradedEffects);
+        require(validPickPair(row.minPick,row.maxPick) && validPickPair(row.upgradedMinPick,row.upgradedMaxPick),
+                row.id+" invalid card minPick/maxPick");
+        c.minPick=row.minPick;
+        c.maxPick=row.maxPick;
+        c.upgradedMinPick=row.upgradedMinPick;
+        c.upgradedMaxPick=row.upgradedMaxPick;
+        validateEffects(db,row,false);
+        validateEffects(db,row,true);
         out.cards.push_back(std::move(c));
     }
     for (const auto& row : db.allMonsters()) {

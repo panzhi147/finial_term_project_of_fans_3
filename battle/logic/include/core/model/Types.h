@@ -1,7 +1,9 @@
 #pragma once
 
 #include "core/generic/StrongId.h"
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace spire {
@@ -189,6 +191,22 @@ enum class CombatPhase {
     Victory,
     Defeat
 };
+
+struct PickRange {
+    int minPick;
+    int maxPick;
+
+    bool valid() const noexcept { return minPick >= 0 && minPick <= maxPick; }
+    bool accepts(std::size_t count) const noexcept {
+        return valid() && count >= static_cast<std::size_t>(minPick)
+                       && count <= static_cast<std::size_t>(maxPick);
+    }
+};
+
+// Both absent means inherit. An explicit zero is a real bound.
+inline bool validPickPair(std::optional<int> low, std::optional<int> high) noexcept {
+    return (!low && !high) || (low && high && PickRange{*low, *high}.valid());
+}
 
 enum class CardChoicePurpose {
     DiscardFromHand = 0,

@@ -336,7 +336,7 @@ void UpgradeHandAction::execute(CombatEngine& ctx) {
 }
 
 void RequestCardChoiceAction::execute(CombatEngine& ctx) {
-    ctx.beginCardChoice(purpose_, count_, promptTitle_, actorId_);
+    ctx.beginCardChoice(purpose_, range_, promptTitle_, actorId_);
 }
 
 void FinishCardPlayAction::execute(CombatEngine& ctx) {

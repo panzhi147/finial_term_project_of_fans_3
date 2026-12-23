@@ -284,7 +284,7 @@ bool DeveloperApi::executeDeclarativeCardEffects(CombatEngine& engine,
                 MonsterInstanceId::invalid(), val, DamageType::HpLoss, true, true, MonsterInstanceId::invalid(), actorId);
         } else if (ef.op == "choose_discard" || ef.op == "choose_exhaust") {
             const auto purpose = ef.op == "choose_discard" ? CardChoicePurpose::DiscardFromHand : CardChoicePurpose::ExhaustFromHand;
-            engine.actions().emplaceBottom<RequestCardChoiceAction>(purpose, val, ef.op, actorId);
+            engine.actions().emplaceBottom<RequestCardChoiceAction>(purpose, card.choiceRange(val, &ef), ef.op, actorId);
         } else if (ef.op == "discard_random") {
             engine.actions().emplaceBottom<DiscardRandomHandAction>(std::max(1, val), actorId);
         } else if (ef.op == "exhaust_random") {

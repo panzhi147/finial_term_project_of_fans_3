@@ -2,7 +2,7 @@
 
 这个程序把自己当成交互层、渲染层和单局层，直接调用工程里的 C++ `BattleService`。每次从指定的战前快照开始，提交真实请求，再核对返回值、视图、牌堆、事件和结算。运行过程不需要启动 Cocos2d-x。
 
-测试器随战斗工程存放。默认从本目录的上一级查找 `include`、`src/battle`、`data` 和 `mods`。另一套工程可用 `--root` 指定。原有 60 项用例和断言保持不变。
+测试器随战斗工程存放。默认从本目录的上一级查找 `include`、`src/battle`、`data` 和 `mods`。另一套工程可用 `--root` 指定。保留原有 60 项接口用例，新增 4 项区间选择用例，共 64 项。
 
 ## 第一次运行
 
@@ -58,7 +58,7 @@ python run_tests.py --root "D:\Team\finial_term_project_of_fans_3\battle\logic" 
 | TEAM | `options`、`check`、`submit` | 分别结束行动、资源隔离、倒地角色、友方目标 |
 | PILE | `pile`、`view`、`pollEvents` | 浏览顺序、实例信息、无效输入、副本独立性、重洗、查询无副作用 |
 | POT | `checkPotion`、`options`、`submit`、`outcome` | 同种药水按槽位区分、拒绝原因、消耗与回写 |
-| CHOICE | `pendingChoice`、`submitChoice` | 无请求拒绝、错误答案保留提示、有效答案只恢复一次 |
+| CHOICE | `pendingChoice`、`submitChoice` | 无请求拒绝、区间多选与零选、实例覆盖、候选不足、错误答案保留提示、有效答案只恢复一次 |
 | EVENT | `pollEvents` | 事件读取后清空、出牌与伤害、弃牌重洗、状态、回合与结束 |
 | END、REPLAY | `finished`、`outcome`、`run` | 胜负、统计和生命回写、放弃后重开、同种子逐步重演 |
 
@@ -69,11 +69,12 @@ python run_tests.py --root "D:\Team\finial_term_project_of_fans_3\battle\logic" 
 - `OPEN04` 使用 `ironclad` 预设与遭遇 1。`PILE07` 从 [验收扩展](../mods/contract.json) 读取能消耗自身的牌，按正常操作打出两张。缺少扩展时记为未验证。
 
 - `CHOICE02` 尝试打出 `card.survivor.name`，要求进入单选弃牌流程。未能进入待选择状态时，报告会写明未验证。普通输入阶段拒绝选择答案由 `CHOICE01` 独立检查。
+- `CHOICE03` 至 `CHOICE06` 覆盖区间两端与中间值、错误数量、重复编号、空答案、同名卡牌实例隔离、上限收窄和自动处理。在测试目录执行 `python run_tests.py --case CHOICE` 即可单独检查选择相关接口。
 - 只验证公开调用能观察到的行为。无法据此证明所有卡牌组合、禁打规则、连续选择、跨版本重演、动画、网络同步或单局实际发奖均正确。接口筛选按用例涉及的主要调用归类，不能作为代码覆盖率。
 
 ## 独立的内容集成测试
 
-按[战斗模块构建步骤](../README.md)运行 CTest，额外执行 `native_integration`。它检查全部预设与遭遇能否开战、原生怪物能否行动、卡牌基础及升级形态的调用、第二名队员触发选择、最后一击的持久奖励、目标预览，以及模组与错误引用的处理。测试中的扩展文件写入构建目录。它与上面 60 个场景分开计数。
+按[战斗模块构建步骤](../README.md)运行 CTest，额外执行 `native_integration`。它检查全部预设与遭遇能否开战、原生怪物能否行动、卡牌基础及升级形态的调用、第二名队员触发选择、最后一击的持久奖励、目标预览、连续选牌、升级范围、旧版定量配置，以及模组与错误引用的处理。测试中的扩展文件写入构建目录。它与上面 64 个场景分开计数。
 
 ## 新增一个用例
 

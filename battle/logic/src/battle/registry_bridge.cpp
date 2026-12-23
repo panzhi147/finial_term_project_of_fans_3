@@ -35,13 +35,15 @@ static std::string nativeKey(std::unordered_map<CardId,std::string>& index, Card
     require(id && index.emplace(id,slug).second, "Missing or duplicate "+slug);
     return slug;
 }
-static std::vector<CardEffectOp> translate(const CardDef& c, const std::vector<EffectSpec>& list,
+static std::vector<CardEffectOp> translate(const CardDef& c, bool upgraded,
         const EffectLibrary& effects, int& damage, int& block) {
+    const auto& list=upgraded ? c.upgradedEffects : c.effects;
     std::vector<CardEffectOp> ops;
     for (const auto& spec : list) {
         CardEffectOp op;
         op.value=op.upgradedValue=spec.a;
-        switch (effects.resolve(spec.tag)) {
+        const auto kind=effects.resolve(spec.tag);
+        switch (kind) {
             case Op::Damage:
                 damage=spec.a;
                 op.op=c.target==TargetType::AllEnemies ? "damage_all" :
@@ -55,8 +57,15 @@ static std::vector<CardEffectOp> translate(const CardDef& c, const std::vector<E
                 break;
             case Op::Draw: op.op="draw"; break;
             case Op::GainEnergy: op.op="gain_energy"; break;
-            case Op::ChooseDiscard: op.op="choose_discard"; break;
-            case Op::ChooseExhaust: op.op="choose_exhaust"; break;
+            case Op::ChooseDiscard:
+            case Op::ChooseExhaust:
+                op.op=kind==Op::ChooseDiscard ? "choose_discard" : "choose_exhaust";
+                require(validPickPair(spec.minPick,spec.maxPick),c.key+" invalid effect minPick/maxPick");
+                require(spec.minPick || c.minPick || (upgraded && c.upgradedMinPick) || spec.a>0,
+                        c.key+" missing choice count");
+                op.minPick=spec.minPick;
+                op.maxPick=spec.maxPick;
+                break;
             case Op::Heal: op.op="heal"; break;
             default: throw std::invalid_argument("Unknown effect tag "+std::to_string(spec.tag));
         }
@@ -87,12 +96,18 @@ std::shared_ptr<const Catalog> compileRegistry(const ContentRegistry& source, co
         def.xCost=c.xCost;
         def.starCost=c.starCost;
         def.upgradedStarCost=c.upgradedStarCost;
-        def.customEffects=translate(c,c.effects,effects,def.damage,def.block);
+        require(validPickPair(c.minPick,c.maxPick) && validPickPair(c.upgradedMinPick,c.upgradedMaxPick),
+                c.key+" invalid card minPick/maxPick");
+        def.minPick=c.minPick;
+        def.maxPick=c.maxPick;
+        def.upgradedMinPick=c.upgradedMinPick;
+        def.upgradedMaxPick=c.upgradedMaxPick;
+        def.customEffects=translate(c,false,effects,def.damage,def.block);
         if (c.upgradedEffects.empty()) {
             def.upgradedDamage=def.damage;
             def.upgradedBlock=def.block;
         } else {
-            def.upgradedEffects=translate(c,c.upgradedEffects,effects,def.upgradedDamage,def.upgradedBlock);
+            def.upgradedEffects=translate(c,true,effects,def.upgradedDamage,def.upgradedBlock);
         }
         db.upsertCard(std::move(def));
     }
