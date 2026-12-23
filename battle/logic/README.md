@@ -25,7 +25,7 @@ ctest -C Release --output-on-failure
 Pop-Location
 ```
 
-CTest 包含原有 60 个独立接口场景和 1 组数据集成测试。临时数据生成在构建目录，不写入游戏数据。也可用 Python 3 和 MinGW-w64 独立运行 `python battle-tests/run_tests.py --open`。这条命令只统计原有的 60 项并生成交互报告。
+CTest 包含64 个独立接口场景和 1 组数据集成测试。临时数据生成在构建目录，不写入游戏数据。也可用 Python 3 和 MinGW-w64 独立运行 `python battle-tests/run_tests.py --open`。这条命令只统计 64 个接口场景并生成交互报告。
 
 ## 连接游戏工程
 

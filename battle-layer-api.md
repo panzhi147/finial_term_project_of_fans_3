@@ -18,6 +18,8 @@
 | 单局回写 | `ConsumePotion.b`、`GainPotion` 和 `RelicCounter` | 依次应用增量，保留槽位编号，新增枚举值需要补充分支 |
 | 内容维护 | `ContentLoader`、`ContentRegistry::findEvent` 及字符串 ID 查询 | 读取 JSON 内容，重载成功后仅新战斗使用新版本 |
 
+本次区间选择更新保留 `pendingChoice()` 和 `submitChoice()` 的签名。`CardInstance`、`CardDef` 和 `EffectSpec` 追加了可选字段，单局层、交互层与战斗静态库应使用同一版本的头文件重新编译。
+
 ### 1.1 最小接入示例
 
 ```cpp
@@ -86,7 +88,7 @@ std::unique_ptr<BattleService> enter(const std::string& dataDir, std::string& er
 | `BattleConfig` | `seed` 为 64 位无符号随机种子。指定非零 `encounter` 时以对应表行为准，0 时从同 `act` 和 `room` 的条目中等概率选取。没有候选时创建失败。`floor`、`ascension` 保留输入，当前层不额外施加楼层或进阶倍率 |
 | `BattleSnapshot` | `party` 按展示顺序保存 1 至 4 名角色。每名角色拥有独立的牌堆、能量、药水、遗物和选择上下文 |
 | `PlayerSnapshot` | 非零唯一 `id`、`hp`、`maxHp`、`deck`、`relics`、`potions`、`characterId`、`heroClass`、`maxEnergy`、`gold`。生命可为 0，表示倒地 |
-| `CardInstance` | `uid` 在本角色牌组内非零且唯一。为临时生成实例保留编号空间，初始值须小于 `UINT32_MAX - 1024`。`defId` 对应定义，`upgraded` 标识升级，`costDelta` 是实例费用增量 |
+| `CardInstance` | `uid` 在本角色牌组内非零且唯一。为临时生成实例保留编号空间，初始值须小于 `UINT32_MAX - 1024`。`defId` 对应定义，`upgraded` 标识升级，`costDelta` 是实例费用增量。可选字段 `minPick` 和 `maxPick` 成对覆盖这张实例的选择数量，见第 4.1 节 |
 | `RelicInstance` | `defId` 与持久计数 `counter`。单局负责传入已生效的初始属性 |
 | `PotionInstance` | `defId` 与 `consumed`。用掉一瓶后保留原槽位，禁止把后续药水前移 |
 
@@ -108,7 +110,23 @@ std::unique_ptr<BattleService> enter(const std::string& dataDir, std::string& er
 
 `IntentResult.accepted` 为真时 `reason` 必为 `None`。拒绝原因包括 `BattleFinished`、`WrongPhase`、`ActorNotFound`、`ActorDead`、`ActorEndedTurn`、`ItemNotFound`、`NotEnoughEnergy`、`ForbiddenByRule`、`InvalidTarget`、`PotionConsumed` 和 `ChoiceMismatch`。星辰不足、不可主动使用的药水及禁打规则归入 `ForbiddenByRule`。
 
-`ChoicePrompt` 携带 `requestId`、`actor`、`promptKey`、`minPick`、`maxPick` 和 `options`。当前引擎的手牌选择要求固定数量。`ChoiceOption.id` 是候选实例编号，`labelKey` 用于显示。提示可能包含原引擎提供的显示文本。任一角色等待回答时全队普通行动暂停。拒绝的回答保留原请求，成功后可能出现下一次选择。
+### 4.1 选择数量与提交
+
+`pendingChoice()` 返回的 `ChoicePrompt` 给出当前请求的有效范围。用原 `requestId` 和 `actor` 调用 `submitChoice()`，传入本次 `options` 中互不重复的 `ChoiceOption::id`。使用 `promptKey` 和 `labelKey` 显示提示，数量以两个数值字段为准。
+
+- `minPick <= picks.size() <= maxPick`，两端都允许。比如 `[1,3]` 可选 1、2 或 3 张，`[2,2]` 必须恰好选 2 张。`minPick == 0` 时可以提交空列表。
+- 有待选请求时，数量越界、编号重复、编号不属于候选集、角色或请求号不符均返回 `ChoiceMismatch`。原请求继续有效，全队普通行动仍暂停。成功后刷新状态，后续效果可能立即产生新请求。
+- 设可选张数为 N。没有候选或配置上限为 0 时直接跳过。N 不超过配置下限时沿用全部处理的规则。其他情况显示选择提示，上限取配置上限和 N 中的较小值。仅剩一张候选且允许零选时仍会询问。
+
+单局层可在 `CardInstance` 上同时填写 `minPick` 和 `maxPick`。这两个可选整数仅覆盖本实例已有的选牌效果，留空时由效果和卡牌定义决定。只填一项、负数或下限大于上限会使 `tryCreate()` 失败。内存组装的 `EffectSpec` 对 `ChooseDiscard` 和 `ChooseExhaust` 同样支持这两个字段。配置优先级和升级规则见[内容配置](battle-content.md#选牌数量)。
+
+例如，单局层可以只对一张已有选牌效果的牌设置实例范围，同名的其他牌仍遵循原定义。
+
+```cpp
+// card 为本次传入的 spire::battle::CardInstance
+card.minPick = 0;
+card.maxPick = 2;
+```
 
 ## 5. 视图与牌堆
 

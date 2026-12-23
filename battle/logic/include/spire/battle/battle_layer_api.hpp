@@ -199,6 +199,8 @@ struct CardInstance {
     bool upgraded{false};
     /// 本场战斗内的临时费用修正（可为负），与定义费用相加得到实际费用。
     std::int8_t costDelta{0};
+    /// 可选的实例选择数量覆盖。两项同时留空时沿用卡牌效果，填写时满足 0 <= minPick <= maxPick。
+    std::optional<std::int32_t> minPick{}, maxPick{};
 };
 
 /// 一件遗物的运行时实例。
@@ -313,6 +315,8 @@ struct EffectSpec {
     StatusId status{0};
     /// 辅助参数：卡牌 id、条件 id、子效果索引等，由效果类自行解释。
     std::uint32_t aux{0};
+    /// ChooseDiscard / ChooseExhaust 的闭区间。两项均省略时兼容原有固定数量 a。
+    std::optional<std::int32_t> minPick{}, maxPick{};
 };
 
 /// 卡牌静态定义，进程级只读。
@@ -338,6 +342,9 @@ struct CardDef {
     std::string slug{}, name{}, art{}, description{}, upgradedDescription{};
     bool exhaust{false}, upgradedExhaust{false}, innate{false}, ethereal{false}, retain{false}, xCost{false};
     int starCost{0}, upgradedStarCost{0};
+    /// 原生选牌效果的默认范围，升级范围留空时沿用基础范围。
+    std::optional<std::int32_t> minPick{}, maxPick{};
+    std::optional<std::int32_t> upgradedMinPick{}, upgradedMaxPick{};
 };
 
 /// 遗物静态定义：把"监听哪个事件、触发哪些效果"写成数据。

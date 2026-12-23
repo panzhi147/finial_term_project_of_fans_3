@@ -254,13 +254,13 @@ private:
 class RequestCardChoiceAction final : public ActionBase<RequestCardChoiceAction, CombatEngine> {
 public:
     static const char* StaticTypeName() noexcept { return "RequestCardChoiceAction"; }
-    RequestCardChoiceAction(CardChoicePurpose purpose, int count, std::string promptTitle, PlayerId actorId = PlayerId(1))
-        : purpose_(purpose), count_(count), promptTitle_(std::move(promptTitle)), actorId_(actorId) {}
+    RequestCardChoiceAction(CardChoicePurpose purpose, PickRange range, std::string promptTitle, PlayerId actorId = PlayerId(1))
+        : purpose_(purpose), range_(range), promptTitle_(std::move(promptTitle)), actorId_(actorId) {}
     void execute(CombatEngine& ctx) override;
     float visualDelay() const noexcept override { return 0.02f; }
 private:
     CardChoicePurpose purpose_;
-    int count_;
+    PickRange range_;
     std::string promptTitle_;
     PlayerId actorId_;
 };

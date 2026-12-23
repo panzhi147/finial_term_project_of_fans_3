@@ -303,7 +303,8 @@ public:
     /// 提交选择答案。
     /// @param requestId 必须与 pendingChoice() 的 requestId 一致
     /// @param actor     必须与请求的 actor 一致
-    /// @param picks     选中的实体 id（卡牌为 uid），数量须在 [min,max] 内
+    /// @param picks     本次候选中互不重复的 id，数量在闭区间 [minPick, maxPick] 内。
+    ///                  minPick 为 0 时可提交空列表。数量或候选无效返回 ChoiceMismatch，保留原请求。
     /// @return accepted=true 表示已受理并推进；false 时状态不变。
     IntentResult submitChoice(std::uint32_t requestId, EntityId actor,
                               const std::vector<EntityId>& picks);

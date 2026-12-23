@@ -17,7 +17,8 @@ static void expect(bool ok,const std::string& test) {
 static void answer(BattleService& s) {
     for (int answers=0; s.status()==ServiceStatus::AwaitChoice; ++answers) {
         auto prompt=s.pendingChoice();
-        expect(answers<12 && prompt && prompt->minPick>0,"invalid or endless choices");
+        expect(answers<12 && prompt && prompt->minPick>=0 && prompt->minPick<=prompt->maxPick &&
+               static_cast<std::size_t>(prompt->maxPick)<=prompt->options.size(),"invalid or endless choices");
         std::vector<EntityId> ids;
         for (int i=0;i<prompt->minPick;++i) ids.push_back(prompt->options.at(i).id);
         expect(s.submitChoice(prompt->requestId,prompt->actor,ids).accepted,"choice rejected");
@@ -148,6 +149,67 @@ static void finalBlow(const ContentRegistry& db, const Heroes& heroes) {
     }
 }
 
+static void choiceData(const fs::path& work) {
+    const auto file=work/"mods"/"example.json";
+    const auto write=[&](const std::string& fields) {
+        std::ofstream(file) << R"({"cards":[{"id":"range_test","apiId":60002,"type":"Skill","name":"Test",
+            "rarity":"Common","target":"Self","cost":0,"desc":"Test",)" << fields << "}]}";
+    };
+    ContentRegistry db;
+    Heroes heroes;
+    std::string error;
+    auto load=[&](){return ContentLoader::loadFromDirectory((work/"data").string(),db,heroes,&error);};
+    write(R"("effects":[{"op":"choose_discard","minPick":0,"maxPick":2,"upgradedMinPick":1,"upgradedMaxPick":3},
+                          {"op":"choose_exhaust","value":1}])");
+    if (!load()) throw std::runtime_error(error);
+    auto start=ContentLoader::buildSnapshotFromPreset(heroes.at("ironclad"),11);
+    auto& deck=start.party.front().deck;
+    deck.resize(5);
+    deck.front().defId=db.cardId("range_test");
+    BattleConfig config;
+    config.encounter=1;
+    EffectLibrary effects;
+    for (bool upgraded : {false,true}) {
+        deck.front().upgraded=upgraded;
+        BattleService s(start,config,db,effects);
+        expect(s.submit({ActionKind::PlayCard,11,1,0}).accepted,"play JSON range card");
+        const auto q=s.pendingChoice().value();
+        expect(q.minPick==(upgraded?1:0) && q.maxPick==(upgraded?3:2),"JSON range or upgrade");
+        std::vector<EntityId> picks;
+        if (upgraded) picks={q.options.at(0).id,q.options.at(1).id};
+        expect(s.submitChoice(q.requestId,11,picks).accepted,"answer JSON range");
+        const auto next=s.pendingChoice().value();
+        expect(next.requestId!=q.requestId && next.minPick==1 && next.maxPick==1,"legacy value or second prompt");
+        expect(!s.submitChoice(q.requestId,11,{next.options.at(0).id}).accepted,"replayed first prompt");
+        answer(s);
+        expect(s.pile(11,PileType::Exhaust).size()==1 && s.pile(11,PileType::Discard).size()==picks.size()+1,
+               "choice effects resolved out of order");
+    }
+    for (const auto& bad : {R"("minPick":0)", R"("minPick":-1,"maxPick":1)",
+                            R"("effects":[{"op":"choose_discard","minPick":3,"maxPick":1}])",
+                            R"("effects":[{"op":"choose_exhaust","minPick":0,"maxPick":1.5}])",
+                            R"("effects":[{"op":"choose_discard","value":1,"upgradedMaxPick":2}])"}) {
+        write(bad);
+        expect(!load() && !error.empty() && db.cardId("range_test")==60002 && heroes.count("ironclad"),
+               "invalid bounds accepted or previous registry lost");
+    }
+    write(R"("upgradedMinPick":0,"upgradedMaxPick":3,"upgradedEffects":[{"op":"choose_exhaust"}])");
+    if (!load()) throw std::runtime_error(error);
+    BattleService upgradedOnly(start,config,db,effects);
+    expect(upgradedOnly.submit({ActionKind::PlayCard,11,1,0}).accepted,"play upgraded-only choice");
+    const auto q=upgradedOnly.pendingChoice().value();
+    expect(q.minPick==0 && q.maxPick==3,"upgraded-only card range");
+    answer(upgradedOnly);
+    std::ofstream(file)<<"{}";
+    deck.front().minPick=0;
+    expect(!BattleService::tryCreate(start,config,db,effects,&error),"incomplete instance range accepted");
+    deck.front().maxPick=-1;
+    expect(!BattleService::tryCreate(start,config,db,effects,&error),"invalid instance range accepted");
+    const auto& prepared=db.card(db.cardId("prepared"));
+    expect(prepared.minPick==1 && prepared.maxPick==1 && prepared.upgradedMinPick==2 &&
+           prepared.upgradedMaxPick==2,"missing built-in choice metadata");
+}
+
 static void overlays(const fs::path& src,const fs::path& work) {
     fs::create_directories(work/"data");
     fs::create_directories(work/"mods");
@@ -212,6 +274,7 @@ int main(int argc,char** argv) {
         exerciseRoster(content,heroes);
         exerciseCards(content,heroes);
         overlays(argv[1],argv[2]);
+        choiceData(argv[2]);
         return 0;
     } catch (const std::exception& ex) {
         std::cerr<<"Integration failure: "<<ex.what()<<'\n';

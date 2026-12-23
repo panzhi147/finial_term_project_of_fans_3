@@ -19,7 +19,8 @@ enum class PileDestination;
 struct PendingCardChoice {
     bool active = false;
     CardChoicePurpose purpose = CardChoicePurpose::DiscardFromHand;
-    int requiredCount = 0;
+    int minPick = 0;
+    int maxPick = 0;
     std::string promptTitle;
     std::vector<CardInstance> candidates;
 };
@@ -162,7 +163,7 @@ public:
     void upgradeCardsInHand(bool allCards, PlayerId actorId = PlayerId(1));
     void upgradeAllCombatCards(PlayerId actorId = PlayerId(1));
     void addDiscoveryCard(bool zeroCostThisTurn, PlayerId actorId = PlayerId(1));
-    void beginCardChoice(CardChoicePurpose purpose, int count, const std::string& promptTitle, PlayerId actorId = PlayerId(1));
+    void beginCardChoice(CardChoicePurpose purpose, PickRange range, const std::string& promptTitle, PlayerId actorId = PlayerId(1));
     void finishInFlightCardPlay(PlayerId actorId = PlayerId(1));
     void spawnSplitSlimes(MonsterInstanceId parentUid);
 

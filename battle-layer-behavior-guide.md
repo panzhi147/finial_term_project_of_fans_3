@@ -215,9 +215,9 @@ IntentResult endTurn(BattleService& service, EntityId actor) {
 
 一名队员触发选择会暂停全队的普通操作。进入 `AwaitChoice` 后读取 `pendingChoice()`，按值保存提示，使用 `requestId` 避免重复创建弹窗。若状态要求选择但没有提示，记录接入错误，暂停普通操作并检查服务实现。
 
-- 使用原提示中的 `actor` 和 `requestId`。`picks` 填 `ChoiceOption::id`，数量在 `[minPick, maxPick]` 内，且每个编号属于本次候选集。
-- 只有允许零选时才可提交空列表。关闭弹窗不会取消逻辑请求。当前接口没有独立的取消方法。
-- 收到拒绝后重新获取提示，不得把旧答案改为新请求号后自动重发。成功后仍可能立即出现下一次选择。
+- 使用原提示中的 `actor` 和 `requestId`。`picks` 填 `ChoiceOption::id`，每个编号必须属于本次候选集且不能重复。已选数量在闭区间 `[minPick, maxPick]` 内时允许确认。上下限相同表示定量选择。
+- 以当前提示为准。例如配置为 `[0,3]`，实际只剩 2 张候选时显示“可选 0～2 张”，初始就可以确认。只有 `minPick == 0` 时才可提交空列表。关闭弹窗不会取消逻辑请求。当前接口没有独立的取消方法。
+- 数量越界会收到 `ChoiceMismatch`，保留当前弹窗和未完成请求。收到拒绝后重新获取提示，不得把旧答案改为新请求号后自动重发。成功后仍可能立即出现下一次选择。
 
 ```cpp
 #include "spire/battle/battle_service_api.hpp"
@@ -502,7 +502,7 @@ public:
 | 结算 | 输出最终生命、上限、药水槽位、金币和遗物计数变化，按实际变化生成 | R-L 自行保证一次应用，并另外处理关卡奖励 |
 | 工程范围 | 不包含场景生命周期、联机收发、动画、地图选项执行、存档和成就 | 仍需由对应层执行以下跨模块验收 |
 
-自动回归使用 [60 个公共接口场景](battle/logic/battle-tests/README.md)。[独立集成测试](battle/logic/tests/native_integration.cpp) 扩展检查真实角色和遭遇、第二名队员的选择、击杀奖励、外部扩展及内容重载。
+自动回归使用 [64 个公共接口场景](battle/logic/battle-tests/README.md)。[独立集成测试](battle/logic/tests/native_integration.cpp) 扩展检查真实角色和遭遇、第二名队员的选择、连续选牌和升级区间、击杀奖励、外部扩展及内容重载。
 
 ### 10.2 联调验收清单
 

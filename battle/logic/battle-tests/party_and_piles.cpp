@@ -320,4 +320,93 @@ TEST(CHOICE02, "待选择时拒绝旧答案，正确回答只恢复一次", "pen
     EQ("重复回答被拒绝", false, s.submitChoice(id,11,{pick}).accepted);
     unchanged("不重复恢复", after, visible(s));
 }
+
+static EffectSpec choose(EffectLibrary::Op op, int low, int high) {
+    EffectSpec effect;
+    effect.tag = static_cast<EffectTag>(op);
+    effect.minPick = low;
+    effect.maxPick = high;
+    return effect;
+}
+
+TEST(CHOICE03, "区间两端和中间值均可提交", "submit pendingChoice submitChoice pile", "四张候选中可弃 1～3 张，三种数量均应只移动所选实例。") {
+    Fixture f;
+    f.attack() = Fixture::card(1, 1, TargetType::Self, choose(EffectLibrary::Op::ChooseDiscard, 1, 3));
+    for (int count : {1, 2, 3}) {
+        auto s = f.open();
+        RESULT("打出选牌卡", R::None, s.submit(play(301)));
+        const auto q = s.pendingChoice().value();
+        EQ("下限", 1, q.minPick);
+        EQ("上限", 3, q.maxPick);
+        Ids picks;
+        for (int i = 0; i < count; ++i) picks.push_back(q.options.at(i).id);
+        RESULT("合法数量", R::None, s.submitChoice(q.requestId, 11, picks));
+        EQ("恢复行动", S::AwaitAction, s.status());
+        EQ("未选中的牌留在手中", 4 - count, actor(s).hand.size());
+        picks.push_back(301);
+        EQ("弃牌堆含打出牌和所选牌", sorted(picks), sorted(ids(s.pile(11, P::Discard))));
+    }
+}
+
+TEST(CHOICE04, "非法多选保留请求和事件队列", "submitChoice pendingChoice pollEvents", "检查过少、过多、重复、非候选编号，再用原请求提交正确答案。") {
+    Fixture f;
+    f.attack() = Fixture::card(1, 1, TargetType::Self, choose(EffectLibrary::Op::ChooseExhaust, 2, 3));
+    auto s = f.open();
+    RESULT("进入选择", R::None, s.submit(play(301)));
+    const auto q = s.pendingChoice().value();
+    const auto a = q.options.at(0).id, b = q.options.at(1).id;
+    s.pollEvents();
+    const auto before = visible(s);
+    for (const auto& bad : std::vector<Ids>{{a}, {a,b,q.options.at(2).id,q.options.at(3).id}, {a,a}, {a,99999}}) {
+        RESULT("拒绝无效答案", R::ChoiceMismatch, s.submitChoice(q.requestId, 11, bad));
+        EQ("仍为原请求", q.requestId, s.pendingChoice().value().requestId);
+        unchanged("未改变战斗", before, visible(s));
+        EQ("未追加事件", 0, s.pollEvents().size());
+    }
+    RESULT("原请求仍可提交", R::None, s.submitChoice(q.requestId, 11, {a,b}));
+    EQ("只消耗两张", (Ids{a,b}), ids(s.pile(11, P::Exhaust)));
+}
+
+TEST(CHOICE05, "实例可选零张并按候选数限制上限", "submitChoice pendingChoice view", "两张相同定义的生存者只有第一张覆盖数量。零选后第二张仍为固定单选。") {
+    Fixture f;
+    loadCardFixture(f, "card.survivor.name");
+    auto& deck = f.first().deck;
+    deck.at(1).defId = deck.at(0).defId;
+    deck.at(0).minPick = 0;
+    deck.at(0).maxPick = 9;
+    const auto second = deck.at(1).uid;
+    auto s = f.open();
+    RESULT("使用实例覆盖", R::None, s.submit(play(301)));
+    const auto q = s.pendingChoice().value();
+    EQ("允许零选", 0, q.minPick);
+    EQ("上限不超过候选数", 4, q.maxPick);
+    RESULT("空答案有效", R::None, s.submitChoice(q.requestId, 11, {}));
+    EQ("零选未弃手牌", 4, actor(s).hand.size());
+    RESULT("使用相同定义的另一张牌", R::None, s.submit(play(second)));
+    const auto next = s.pendingChoice().value();
+    EQ("下一张仍需选一张", 1, next.minPick);
+    EQ("下一张至多一张", 1, next.maxPick);
+}
+
+TEST(CHOICE06, "仅在答案唯一时自动处理", "submit pendingChoice pile", "一张候选时 [0,1] 要询问，[0,0] 直接跳过，下限超过候选数沿用全部处理。") {
+    Fixture f;
+    f.first().deck.resize(2);
+    for (int low : {0, 1, 2}) {
+        f.attack() = Fixture::card(1, 1, TargetType::Self, choose(EffectLibrary::Op::ChooseExhaust, low, 3));
+        auto s = f.open();
+        RESULT("进入单候选场景", R::None, s.submit(play(301)));
+        if (low == 0) {
+            const auto q = s.pendingChoice().value();
+            EQ("仍可选择一张", 1, q.maxPick);
+            RESULT("主动选择候选", R::None, s.submitChoice(q.requestId, 11, {302}));
+        }
+        EQ("恢复行动", S::AwaitAction, s.status());
+        EQ("候选已消耗", Ids{302}, ids(s.pile(11, P::Exhaust)));
+    }
+    f.attack().effects.front() = choose(EffectLibrary::Op::ChooseExhaust, 0, 0);
+    auto s = f.open();
+    RESULT("零上限", R::None, s.submit(play(301)));
+    EQ("无需弹窗", S::AwaitAction, s.status());
+    EQ("不消耗候选", 0, s.pile(11, P::Exhaust).size());
+}
 } // namespace test

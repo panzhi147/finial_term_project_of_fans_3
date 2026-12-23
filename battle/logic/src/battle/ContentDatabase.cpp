@@ -115,11 +115,26 @@ struct JsonTraits<std::array<int, 3>> {
 };
 
 template <>
+struct JsonTraits<std::optional<int>> {
+    static bool read(const rapidjson::Value& v, std::optional<int>& out) {
+        if (!v.IsInt()) return false;
+        out = v.GetInt();
+        return true;
+    }
+};
+
+template <>
 struct JsonTraits<CardEffectOp> {
     static bool read(const rapidjson::Value& v, CardEffectOp& out) {
         if (!v.IsObject() || !v.HasMember("op") || !v["op"].IsString()) return false;
         out = CardEffectOp{};
         out.op = v["op"].GetString();
+        auto readBound = [&](const char* key, std::optional<int>& bound) {
+            return !v.HasMember(key) || JsonTraits<std::optional<int>>::read(v[key], bound);
+        };
+        if (!readBound("minPick", out.minPick) || !readBound("maxPick", out.maxPick) ||
+            !readBound("upgradedMinPick", out.upgradedMinPick) ||
+            !readBound("upgradedMaxPick", out.upgradedMaxPick)) return false;
         if (v.HasMember("value") && v["value"].IsInt()) out.value = v["value"].GetInt();
         if (v.HasMember("upgradedValue") && v["upgradedValue"].IsInt()) {
             out.upgradedValue = v["upgradedValue"].GetInt();
@@ -228,6 +243,10 @@ ContentDatabase::ContentDatabase()
               makeField("upgradedBlock", &CardDef::upgradedBlock, false),
               makeField("magic", &CardDef::magic, false),
               makeField("upgradedMagic", &CardDef::upgradedMagic, false),
+              makeField("minPick", &CardDef::minPick),
+              makeField("maxPick", &CardDef::maxPick),
+              makeField("upgradedMinPick", &CardDef::upgradedMinPick),
+              makeField("upgradedMaxPick", &CardDef::upgradedMaxPick),
               makeField("exhaust", &CardDef::exhaust, false),
               makeField("upgradedExhaust", &CardDef::upgradedExhaust, false),
               makeField("ethereal", &CardDef::ethereal, false),
