@@ -1,7 +1,7 @@
 #pragma once
 #include "global_pages.hpp"
 #include "playback.hpp"
-#include "spire/battle/content_loader.hpp"
+#include "content_loader.hpp"
 #include <algorithm>
 
 namespace spire::render {

@@ -1,6 +1,6 @@
 #pragma once
 #include "battle_board.hpp"
-#include "battle/interaction/battle_interaction_api.hpp"
+#include "battle_interaction_api.hpp"
 #include <functional>
 
 namespace spire::render {
@@ -36,6 +36,8 @@ class BattleRenderer final : public battle::ui::IBattleLayoutQuery,
     void setSelectedActor(Id) override;
     void beginDrag(battle::ActionKind, Id, Uid, const std::vector<Id>&) override;
     void moveDrag(const Vec2&, Id, bool) override;
+    // QA 版交互新增的虚函数。兼容旧版未声明该函数的接口。
+    void setDragPreview(std::optional<battle::BattleCardView> preview);
     void endDrag() override;
     void showReject(battle::RejectReason) override;
     void showRewardReject(battle::ui::RewardRejectReason) override;
@@ -72,12 +74,15 @@ class BattleRenderer final : public battle::ui::IBattleLayoutQuery,
     Uid hotReward = 0;
     Id selected = battle::kNoEntity;
     string hoverText;
+    Hit lifted;
+    void liftCard(Hit uid = {});
     Id pileOwner = battle::kNoEntity;
     std::optional<battle::PileType> pileTab;
     std::map<battle::PileType, Rect> tabs;
     bool resumeChoice = false;
     float offset = 0;
     std::optional<battle::BattleCardView> draggedCard;
+    std::optional<battle::BattleCardView> displayedPreview;
     Id dragActor = battle::kNoEntity, previewTarget = battle::kNoEntity;
     Vec2 start;
     Node* ghost = nullptr;

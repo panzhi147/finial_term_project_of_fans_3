@@ -6,6 +6,7 @@
 
 namespace spire::render {
 namespace {
+Rect toolBox(int i) { return box(1085 + 62 * i, 572, 54, 48); }
 const Rect viewport{135, 0, 820, 710};
 const char* icons[] = {"monster", "elite", "unknown", "shop", "rest", "chest", "chest_boss", "start"};
 const char* labels[] = {"敌人", "精英", "未知", "商人", "休息", "宝箱", "首领", "起点"};
@@ -34,6 +35,7 @@ void circle(Node* p, float diameter) {
 }
 } // namespace
 void RouteMap::present(const RouteView& v) {
+    endMark();
     removeAllChildren();
     points.clear();
     choices.clear();
@@ -139,7 +141,8 @@ void RouteMap::present(const RouteView& v) {
             if (!icon)
                 icon = art(node, string("map/") + icons[kind], rect);
             if (icon) {
-                if (n.kind == RoomIcon::Start || n.image == "map/waterfall")
+                if (n.kind == RoomIcon::Start || n.image == "map/waterfall" ||
+                    n.image.find("map/boss_") == 0)
                     icon->setColor(locked && n.kind != RoomIcon::Start ? faint : dark);
                 else if (locked)
                     icon->setOpacity(139);
@@ -150,12 +153,19 @@ void RouteMap::present(const RouteView& v) {
                 art(node, "map/map_marker_" + v.hero, box(1, large ? r : 34, 23, 30));
             float side = large ? 2 * r : 78;
             rooms[n.id] = box(pos.x, pos.y, side, side);
-            tips[n.id] = (active ? "当前 · " : "") + (n.title.empty() ? string(labels[kind]) : n.title);
+            if (n.kind != RoomIcon::Monster && n.kind != RoomIcon::Elite && n.kind != RoomIcon::Boss)
+                tips[n.id] =
+                    (active ? "当前 · " : "") + (n.title.empty() ? string(labels[kind]) : n.title);
             if (!v.readOnly && n.state == RouteState::Available)
                 choices[n.id] = rooms.at(n.id);
         }
     if (rows.empty())
         caption(sheet, "暂无路线", box(width / 2, height / 2, 340, 50), 24, dark);
+    inkLayer = Draw::create();
+    sheet->addChild(inkLayer, 2);
+    redrawInk();
+    tools = group(this, "MapTools", 2);
+    drawTools();
     highlight = group(this, "Focus", 3);
     scrollBy(limit * .5f);
     if (!focus(current) && !focus(available))
@@ -176,6 +186,7 @@ void RouteMap::present(const RouteView& v) {
 void RouteMap::scrollBy(Vec2 delta) {
     if (!sheet)
         return;
+    endMark();
     offset.x = std::clamp(offset.x + delta.x, 0.f, limit.x);
     offset.y = std::clamp(offset.y + delta.y, 0.f, limit.y);
     sheet->setPosition(viewport.origin - offset);
@@ -191,7 +202,7 @@ bool RouteMap::focus(const string& id) {
     return true;
 }
 std::optional<string> RouteMap::hitRoute(Vec2 world) const {
-    if (!sheet || !viewport.containsPoint(convertToNodeSpace(world)))
+    if (tool != Tool::None || !sheet || !viewport.containsPoint(convertToNodeSpace(world)))
         return {};
     auto local = sheet->convertToNodeSpace(world);
     for (auto& p : choices)
@@ -203,7 +214,25 @@ void RouteMap::hoverAt(std::optional<Vec2> world) {
     if (!highlight)
         return;
     string id;
-    if (world && viewport.containsPoint(convertToNodeSpace(*world))) {
+    if (world) {
+        auto local = convertToNodeSpace(*world);
+        for (int i = 0; i < 3; i++)
+            if (toolBox(i).containsPoint(local)) {
+                auto key = "tool:" + std::to_string(i);
+                if (hovered == key)
+                    return;
+                hovered = key;
+                highlight->removeAllChildren();
+                plate(highlight, box(1143, 627, 230, 46));
+                caption(highlight,
+                        i == 0   ? "画笔 · 再点退出"
+                        : i == 1 ? "橡皮 · 再点退出"
+                                 : "清空本局标记",
+                        box(1143, 627, 213, 30), 18);
+                return;
+            }
+    }
+    if (tool == Tool::None && world && viewport.containsPoint(convertToNodeSpace(*world))) {
         auto local = sheet->convertToNodeSpace(*world);
         for (auto& p : rooms)
             if (p.second.containsPoint(local)) {
@@ -223,8 +252,140 @@ void RouteMap::hoverAt(std::optional<Vec2> world) {
         focusNode->setPosition(point);
         circle(focusNode, rooms.at(id).size.width);
     }
+    if (!tips.count(id))
+        return;
     float x = std::clamp(point.x, 150.f, 915.f), y = point.y > 110 ? point.y - 65 : point.y + 65;
     plate(highlight, box(x, y, 244, 44));
     caption(highlight, tips.at(id), box(x, y, 226, 32), 19, ivory);
+}
+string bossMapImage(const string& slug) {
+    static const std::map<string, string> names{{"slime_boss", "slime"},
+                                                {"the_guardian", "guardian"},
+                                                {"hexaghost", "hexaghost"},
+                                                {"bronze_automaton", "automaton"},
+                                                {"the_champ", "champ"},
+                                                {"the_collector", "collector"},
+                                                {"awakened_one", "awakened"},
+                                                {"time_eater", "timeeater"},
+                                                {"donu", "donu"},
+                                                {"deca", "donu"},
+                                                {"corrupt_heart", "heart"}};
+    auto it = names.find(slug);
+    return it == names.end() ? string{} : "map/boss_" + it->second;
+}
+namespace {
+const cocos2d::Color4F markColor{.53f, .09f, .13f, .94f};
+
+}
+void RouteMap::drawTools() {
+    tools->removeAllChildren();
+    const char* names[] = {"quill", "eraser", "clear"};
+    for (int i = 0; i < 3; ++i) {
+        auto area = toolBox(i);
+        if ((i == 0 && tool == Tool::Pen) || (i == 1 && tool == Tool::Eraser))
+            frame(tools, area, gold);
+        art(tools, string("map/drawing_") + names[i], area);
+    }
+}
+void RouteMap::setDrawing(const MapDrawing& lines) {
+    endMark();
+    strokes = lines;
+    redrawInk();
+}
+void RouteMap::redrawInk() {
+    if (!inkLayer)
+        return;
+    inkLayer->clear();
+    for (auto& line : strokes) {
+        if (line.size() == 1)
+            inkLayer->drawDot(line.front(), 2, markColor);
+        for (size_t i = 1; i < line.size(); ++i)
+            inkLayer->drawSegment(line[i - 1], line[i], 2, markColor);
+    }
+}
+void RouteMap::endMark() {
+    marking = false;
+    last.reset();
+}
+bool RouteMap::stopTool() {
+    endMark();
+    if (tool == Tool::None)
+        return false;
+    tool = Tool::None;
+    if (tools)
+        drawTools();
+    return true;
+}
+bool RouteMap::beginMark(Vec2 world) {
+    if (!sheet)
+        return false;
+    endMark();
+    auto local = convertToNodeSpace(world);
+    for (int i = 0; i < 3; ++i)
+        if (toolBox(i).containsPoint(local)) {
+            hoverAt({});
+            if (i == 2) {
+                setDrawing({});
+                tool = Tool::None;
+            } else {
+                Tool next = i == 0 ? Tool::Pen : Tool::Eraser;
+                tool = tool == next ? Tool::None : next;
+            }
+            drawTools();
+            return true;
+        }
+    if (tool == Tool::None || !viewport.containsPoint(local))
+        return false;
+    marking = true;
+    moveMark(world);
+    return true;
+}
+void RouteMap::moveMark(Vec2 world) {
+    if (!marking)
+        return;
+    if (!viewport.containsPoint(convertToNodeSpace(world))) {
+        last.reset();
+        return;
+    }
+    auto p = sheet->convertToNodeSpace(world);
+    auto a = last.value_or(p);
+    float len = a.distance(p);
+    if (last && len < 1.5f)
+        return;
+    if (tool == Tool::Pen) {
+        if (!last) {
+            strokes.push_back({p});
+            inkLayer->drawDot(p, 2, markColor);
+        } else {
+            // 密集采样保证快速划线后也能局部擦除。
+            int count = std::max(1, int(std::ceil(len / 4)));
+            for (int i = 1; i <= count; i++)
+                strokes.back().push_back(a + (p - a) * (float(i) / count));
+            inkLayer->drawSegment(a, p, 2, markColor);
+        }
+    } else {
+        MapDrawing kept;
+        bool changed = false;
+        for (auto& line : strokes) {
+            bool start = true;
+            for (auto v : line) {
+                float t = len > 0 ? std::clamp((v - a).dot(p - a) / (len * len), 0.f, 1.f) : 0;
+                if (v.distanceSquared(a + (p - a) * t) <= 14 * 14) {
+                    start = true;
+                    changed = true;
+                    continue;
+                }
+                if (start)
+                    kept.emplace_back();
+                kept.back().push_back(v);
+                start = false;
+            }
+        }
+        if (changed) {
+            strokes.swap(kept);
+            redrawInk();
+        }
+    }
+    last = p;
 }
 } // namespace spire::render

@@ -28,6 +28,10 @@ struct RouteView {
     string hero;
 };
 
+// 笔迹以地图坐标保存，宿主按单局持有，打开战斗地图时可复用。
+using MapDrawing = std::vector<std::vector<Vec2>>;
+string bossMapImage(const string& monsterSlug);
+
 class RouteMap final : public cocos2d::Node {
   public:
     CREATE_FUNC(RouteMap);
@@ -37,8 +41,24 @@ class RouteMap final : public cocos2d::Node {
     void hoverAt(std::optional<Vec2> world);
     void scrollBy(Vec2 delta); // 逻辑像素，正值向右、向高层浏览。
     bool focus(const string& id);
+    void setDrawing(const MapDrawing& lines);
+    const MapDrawing& drawing() const { return strokes; }
+    // 返回 true 表示工具已消费按下事件，宿主不再选路。
+    bool beginMark(Vec2 world);
+    void moveMark(Vec2 world);
+    void endMark();
+    bool stopTool();
 
   private:
+    enum class Tool { None, Pen, Eraser };
+    Tool tool = Tool::None;
+    MapDrawing strokes;
+    bool marking = false;
+    std::optional<Vec2> last;
+    cocos2d::DrawNode* inkLayer = nullptr;
+    Node* tools = nullptr;
+    void redrawInk();
+    void drawTools();
     Node* sheet = nullptr;
     Node *highlight = nullptr, *parchment = nullptr;
     std::map<string, Rect> rooms;

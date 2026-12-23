@@ -75,9 +75,12 @@ void BattleRenderer::present(const BattleView& v) {
         std::none_of(snapshot.party.begin(), snapshot.party.end(),
                      [&](const auto& a) { return a.id == pileOwner; }))
         closeDeck();
+    liftCard();
     hoverText.clear();
     hover->removeAllChildren();
     board.draw(field, snapshot, selected, style);
+    if (draggedCard && dragActor == selected)
+        liftCard(draggedCard->uid);
     syncButtons();
 }
 void BattleRenderer::lock(bool value) {
@@ -105,6 +108,16 @@ BattleRenderer::Hit BattleRenderer::hitPotion(const Vec2& w) const {
 BattleRenderer::Hit BattleRenderer::hitReward(const Vec2& w) const {
     return !busy && window == Window::Reward ? findHit(rewardAreas, root->convertToNodeSpace(w)) : Hit{};
 }
+// 拖动或放大时仅隐藏对应实例，手牌位置和命中区域保持不变。
+void BattleRenderer::liftCard(Hit uid) {
+    if (lifted)
+        if (auto* node = field->getChildByName("Hand_" + to_string(*lifted)))
+            node->setVisible(true);
+    lifted = uid;
+    if (lifted)
+        if (auto* node = field->getChildByName("Hand_" + to_string(*lifted)))
+            node->setVisible(false);
+}
 void BattleRenderer::hoverAt(std::optional<Vec2> world) {
     if (!world || blocked() || dragging) {
         setHoveredActor(kNoEntity, {});
@@ -117,6 +130,7 @@ void BattleRenderer::hoverAt(std::optional<Vec2> world) {
         auto key = hint.title + "\n" + hint.detail + to_string(hint.bounds.getMidX());
         if (hoverText == key)
             return;
+        liftCard();
         hoverText = key;
         hover->removeAllChildren();
         float x = std::clamp(hint.bounds.getMidX(), 164.f, 1116.f);
@@ -149,6 +163,7 @@ void BattleRenderer::hoverAt(std::optional<Vec2> world) {
             if (a.id == selected)
                 for (const auto& card : a.hand)
                     if (card.uid == *uid) {
+                        liftCard(*uid);
                         hoverText = key;
                         hover->removeAllChildren();
                         cardFace(hover, box(std::clamp(point.x, 126.f, 1154.f), 191, 238, 327), card,
@@ -192,6 +207,8 @@ void BattleRenderer::setHoveredActor(Id id, const std::vector<ActionOption>& opt
     const auto key = title + "\n" + actions;
     if (key == hoverText)
         return;
+    if (!dragging)
+        liftCard();
     hoverText = key;
     hover->removeAllChildren();
     if (!title.empty()) {
@@ -221,6 +238,7 @@ void BattleRenderer::beginDrag(ActionKind kind, Id actor, Uid item, const std::v
             if (kind == ActionKind::PlayCard) {
                 for (auto& c : a.hand)
                     if (c.uid == item) {
+                        liftCard(item);
                         draggedCard = c;
                         dragActor = actor;
                         cardFace(ghost, box(0, 0, 182, 250), c, style, a.characterId == "silent");
@@ -237,12 +255,7 @@ void BattleRenderer::moveDrag(const Vec2& w, Id target, bool legal) {
     Id next = legal ? target : kNoEntity;
     if (draggedCard && previewCard && next != previewTarget) {
         previewTarget = next;
-        auto card = *draggedCard;
-        if (next != kNoEntity)
-            if (auto result = previewCard(dragActor, card.uid, next))
-                card = *result;
-        ghost->removeAllChildren();
-        cardFace(ghost, box(0, 0, 182, 250), card, style, style.heroes[dragActor] == "silent");
+        setDragPreview(next == kNoEntity ? std::nullopt : previewCard(dragActor, draggedCard->uid, next));
     }
     Vec2 point = root->convertToNodeSpace(w);
     cursor->removeAllChildren();
@@ -277,7 +290,24 @@ void BattleRenderer::moveDrag(const Vec2& w, Id target, bool legal) {
         line->drawDot(anchor + unit * i, 3.2f, color);
     line->drawTriangle(point, point - unit * 24 + side * 11, point - unit * 24 - side * 11, color);
 }
+void BattleRenderer::setDragPreview(std::optional<BattleCardView> preview) {
+    if (!draggedCard || !ghost || (preview && preview->uid != draggedCard->uid))
+        return;
+    if (!preview && !displayedPreview)
+        return;
+    if (preview && displayedPreview && preview->previewDamage == displayedPreview->previewDamage &&
+        preview->previewBlock == displayedPreview->previewBlock && preview->cost == displayedPreview->cost &&
+        preview->starCost == displayedPreview->starCost)
+        return;
+    displayedPreview = std::move(preview);
+    ghost->removeAllChildren();
+    cardFace(ghost, box(0, 0, 182, 250), displayedPreview ? *displayedPreview : *draggedCard,
+             style, style.heroes[dragActor] == "silent");
+}
 void BattleRenderer::endDrag() {
+    displayedPreview.reset();
+    if (draggedCard)
+        liftCard();
     draggedCard.reset();
     previewTarget = kNoEntity;
     dragging = false;

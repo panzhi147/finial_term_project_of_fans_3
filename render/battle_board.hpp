@@ -1,6 +1,6 @@
 #pragma once
 #include "widgets.hpp"
-#include "spire/battle/battle_service_api.hpp"
+#include "battle_service_api.hpp"
 #include <map>
 #include <optional>
 
