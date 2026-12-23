@@ -1,0 +1,602 @@
+#include "battle_interaction_internal.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace spire::battle::ui {
+namespace {
+
+constexpr char kEndTurnButtonName[] = "EndTurnButton";
+constexpr char kDeckButtonName[] = "DeckButton";
+constexpr char kAbandonButtonName[] = "AbandonButton";
+constexpr char kPauseButtonName[] = "PauseButton";
+constexpr char kRewardSkipButtonName[] = "RewardSkipButton";
+constexpr char kChoiceConfirmButtonName[] = "ChoiceConfirmButton";
+constexpr char kChoiceCancelButtonName[] = "ChoiceCancelButton";
+constexpr char kChoiceOptionPrefix[] = "ChoiceOption_";
+
+bool IsNodeHit(const cocos2d::Node* owner, const std::string& name,
+               const cocos2d::Vec2& world) {
+    if (owner == nullptr) return false;
+    const cocos2d::Node* node = owner->getChildByName(name);
+    if (node == nullptr || !node->isVisible()) return false;
+    const cocos2d::Vec2 local = owner->convertToNodeSpace(world);
+    return node->getBoundingBox().containsPoint(local);
+}
+
+}  // namespace
+
+BattleInputPerception::BattleInputPerception(IBattleInputHandler* handler)
+    : handler_(handler) {}
+
+void BattleInputPerception::attach(cocos2d::Node* owner) {
+    if (handler_ == nullptr || owner == nullptr || mouseListener_ != nullptr ||
+        touchListener_ != nullptr) {
+        return;
+    }
+
+    dispatcher_ = owner->getEventDispatcher();
+    if (dispatcher_ == nullptr) return;
+
+    mouseListener_ = cocos2d::EventListenerMouse::create();
+    mouseListener_->onMouseDown =
+        CC_CALLBACK_1(BattleInputPerception::handleMouseDown, this);
+    mouseListener_->onMouseMove =
+        CC_CALLBACK_1(BattleInputPerception::handleMouseMove, this);
+    mouseListener_->onMouseUp =
+        CC_CALLBACK_1(BattleInputPerception::handleMouseUp, this);
+    mouseListener_->onMouseScroll =
+        CC_CALLBACK_1(BattleInputPerception::handleMouseScroll, this);
+    dispatcher_->addEventListenerWithSceneGraphPriority(mouseListener_, owner);
+
+    touchListener_ = cocos2d::EventListenerTouchOneByOne::create();
+    touchListener_->setSwallowed(true);
+    touchListener_->onTouchBegan =
+        CC_CALLBACK_2(BattleInputPerception::handleTouchBegan, this);
+    touchListener_->onTouchMoved =
+        CC_CALLBACK_2(BattleInputPerception::handleTouchMoved, this);
+    touchListener_->onTouchEnded =
+        CC_CALLBACK_2(BattleInputPerception::handleTouchEnded, this);
+    touchListener_->onTouchCancelled =
+        CC_CALLBACK_2(BattleInputPerception::handleTouchCancelled, this);
+    dispatcher_->addEventListenerWithSceneGraphPriority(touchListener_, owner);
+}
+
+void BattleInputPerception::detach() {
+    cocos2d::EventDispatcher* dispatcher = dispatcher_;
+    if (dispatcher == nullptr) {
+        cocos2d::Director* director = cocos2d::Director::getInstance();
+        if (director != nullptr) dispatcher = director->getEventDispatcher();
+    }
+    if (dispatcher != nullptr) {
+        if (mouseListener_ != nullptr) {
+            dispatcher->removeEventListener(mouseListener_);
+        }
+        if (touchListener_ != nullptr) {
+            dispatcher->removeEventListener(touchListener_);
+        }
+    }
+    mouseListener_ = nullptr;
+    touchListener_ = nullptr;
+    dispatcher_ = nullptr;
+    activeTouchId_ = -1;
+}
+
+void BattleInputPerception::setMouseEnabled(bool enabled) {
+    mouseEnabled_ = enabled;
+}
+
+void BattleInputPerception::setTouchEnabled(bool enabled) {
+    touchEnabled_ = enabled;
+}
+
+void BattleInputPerception::handleMouseDown(cocos2d::Event* event) {
+    if (!mouseEnabled_ || handler_ == nullptr) return;
+
+    auto* mouse = static_cast<cocos2d::EventMouse*>(event);
+    if (mouse->getMouseButton() !=
+        cocos2d::EventMouse::MouseButton::BUTTON_LEFT) {
+        return;
+    }
+    handler_->onPointerDown(mouse->getLocation(), InputSource::Mouse);
+}
+
+void BattleInputPerception::handleMouseMove(cocos2d::Event* event) {
+    if (!mouseEnabled_ || handler_ == nullptr) return;
+
+    auto* mouse = static_cast<cocos2d::EventMouse*>(event);
+    handler_->onPointerMove(mouse->getLocation(), InputSource::Mouse);
+}
+
+void BattleInputPerception::handleMouseUp(cocos2d::Event* event) {
+    if (!mouseEnabled_ || handler_ == nullptr) return;
+
+    auto* mouse = static_cast<cocos2d::EventMouse*>(event);
+    if (mouse->getMouseButton() !=
+        cocos2d::EventMouse::MouseButton::BUTTON_LEFT) {
+        return;
+    }
+    handler_->onPointerUp(mouse->getLocation(), InputSource::Mouse);
+}
+
+void BattleInputPerception::handleMouseScroll(cocos2d::Event* event) {
+    if (!mouseEnabled_ || handler_ == nullptr) return;
+
+    auto* mouse = static_cast<cocos2d::EventMouse*>(event);
+    handler_->onWheel(mouse->getScrollY(), mouse->getLocation());
+}
+
+bool BattleInputPerception::handleTouchBegan(cocos2d::Touch* touch,
+                                             cocos2d::Event* event) {
+    (void)event;
+    if (!touchEnabled_ || handler_ == nullptr) return false;
+
+    if (activeTouchId_ != -1) return true;
+    activeTouchId_ = touch->getID();
+    handler_->onPointerDown(touch->getLocation(), InputSource::Touch);
+    return true;
+}
+
+void BattleInputPerception::handleTouchMoved(cocos2d::Touch* touch,
+                                             cocos2d::Event* event) {
+    (void)event;
+    if (!touchEnabled_ || handler_ == nullptr) return;
+    if (touch->getID() != activeTouchId_) return;
+
+    handler_->onPointerMove(touch->getLocation(), InputSource::Touch);
+}
+
+void BattleInputPerception::handleTouchEnded(cocos2d::Touch* touch,
+                                             cocos2d::Event* event) {
+    (void)event;
+    if (handler_ == nullptr) return;
+    if (touch->getID() != activeTouchId_) return;
+
+    activeTouchId_ = -1;
+    if (!touchEnabled_) return;
+    handler_->onPointerUp(touch->getLocation(), InputSource::Touch);
+}
+
+void BattleInputPerception::handleTouchCancelled(cocos2d::Touch* touch,
+                                                 cocos2d::Event* event) {
+    (void)event;
+    if (handler_ == nullptr) return;
+    if (touch->getID() != activeTouchId_) return;
+
+    activeTouchId_ = -1;
+    handler_->onPointerCancel(InputSource::Touch);
+}
+
+BattleInteractionLayer::Impl::Impl(BattleInteractionLayer* owner)
+    : owner_(owner) {}
+
+BattleInteractionLayer::Impl::~Impl() {
+    if (inputPerception_) inputPerception_->detach();
+}
+
+bool BattleInteractionLayer::Impl::init() {
+    inputPerception_ = std::make_unique<BattleInputPerception>(this);
+    owner_->scheduleUpdate();
+    return true;
+}
+
+void BattleInteractionLayer::Impl::attach() {
+    if (inputPerception_) inputPerception_->attach(owner_);
+}
+
+void BattleInteractionLayer::Impl::detach() {
+    closeTransientWindows();
+    if (selectedActor_ != kNoEntity) {
+        if (feedback_) feedback_->setSelectedActor(kNoEntity);
+        if (events_) events_->onActorSelected(kNoEntity);
+    }
+    clearActorHover();
+    resetInteractionState();
+    deckScrollActive_ = false;
+    pointerDown_ = false;
+    dragging_ = false;
+
+    if (inputPerception_) inputPerception_->detach();
+}
+
+void BattleInteractionLayer::Impl::update(float dt) {
+    (void)dt;
+    refreshInputEnabled();
+    syncFromService();
+
+    if (mode_ != InteractionMode::Battle || service_ == nullptr) return;
+    if (rewardOpen_ || choiceOpen_ || deckOpen_) return;
+    if (hoveredActor_ == kNoEntity) return;
+    if (service_->status() != ServiceStatus::AwaitAction) return;
+
+    std::vector<ActionOption> options = fetchOptions(hoveredActor_);
+    if (feedback_) feedback_->setHoveredActor(hoveredActor_, options);
+}
+
+void BattleInteractionLayer::Impl::onPointerDown(const cocos2d::Vec2& world,
+                                                 InputSource source) {
+    lastMouseWorld_ = world;
+
+    if (mode_ == InteractionMode::Map) {
+        handleMapPointerDown(world);
+        return;
+    }
+    if (mode_ != InteractionMode::Battle) return;
+
+    if (rewardOpen_ || choiceOpen_) {
+        handleModalPointerDown(world);
+        return;
+    }
+    if (deckOpen_) {
+        handleDeckPointerDown(world);
+        return;
+    }
+    if (service_ == nullptr) return;
+    if (!inputEnabled_) return;
+
+    if (hasActiveDrag()) {
+        handlePendingSelectionPointerDown(world);
+        return;
+    }
+
+    handleBattleFirstPointerDown(world, source);
+}
+
+void BattleInteractionLayer::Impl::onPointerMove(const cocos2d::Vec2& world,
+                                                 InputSource source) {
+    lastMouseWorld_ = world;
+
+    if (mode_ == InteractionMode::Map) {
+        if (source == InputSource::Mouse) updateMapHover(world);
+        return;
+    }
+    if (mode_ != InteractionMode::Battle) return;
+
+    if (rewardOpen_) {
+        updateRewardHover(world);
+        return;
+    }
+    if (deckOpen_) {
+        if (deckScrollActive_ && pointerDown_) {
+            updateDeckScrollByPointer(world);
+        }
+        return;
+    }
+    if (choiceOpen_) return;
+
+    if (hasActiveDrag()) {
+        if (pointerDown_ &&
+            pressPos_.getDistance(world) > kDragThreshold) {
+            dragging_ = true;
+            inputState_ = InputState::Dragging;
+        }
+        updateDrag(world);
+        return;
+    }
+
+    if (source == InputSource::Mouse) {
+        updateActorHover(world);
+    }
+}
+
+void BattleInteractionLayer::Impl::onPointerUp(const cocos2d::Vec2& world,
+                                               InputSource source) {
+    (void)source;
+    if (deckOpen_ && deckScrollActive_) {
+        deckScrollActive_ = false;
+        pointerDown_ = false;
+        return;
+    }
+
+    if (mode_ == InteractionMode::Battle && pointerDown_ &&
+        hasActiveDrag() && dragging_) {
+        EntityId target = kNoEntity;
+        if (dragNeedsTarget_ && layout_) {
+            target = layout_->hitEntity(world);
+        }
+        finishDrag(target);
+    }
+
+    pointerDown_ = false;
+    dragging_ = false;
+}
+
+void BattleInteractionLayer::Impl::onPointerCancel(InputSource source) {
+    (void)source;
+    cancelDrag();
+    deckScrollActive_ = false;
+    pointerDown_ = false;
+    dragging_ = false;
+}
+
+void BattleInteractionLayer::Impl::onWheel(float deltaY,
+                                           const cocos2d::Vec2& world) {
+    if (!deckOpen_ || layout_ == nullptr || feedback_ == nullptr) return;
+    if (!layout_->hitDeckScrollArea(world)) return;
+
+    feedback_->scrollDeck(deltaY);
+}
+
+bool BattleInteractionLayer::Impl::handleMapPointerDown(
+    const cocos2d::Vec2& world) {
+    handleMapClick(world);
+    return true;
+}
+
+bool BattleInteractionLayer::Impl::handleModalPointerDown(
+    const cocos2d::Vec2& world) {
+    if (rewardOpen_) {
+        if (layout_) {
+            auto reward = layout_->hitReward(world);
+            if (reward.has_value()) {
+                onRewardClicked(*reward);
+                return true;
+            }
+        }
+        if (isRewardSkipButtonHit(world)) {
+            onRewardSkipClicked();
+        }
+        return true;
+    }
+    if (choiceOpen_) {
+        handleChoicePointerDown(world);
+        return true;
+    }
+    return false;
+}
+
+bool BattleInteractionLayer::Impl::handleDeckPointerDown(
+    const cocos2d::Vec2& world) {
+    if (layout_ && layout_->hitDeckScrollArea(world)) {
+        deckScrollActive_ = true;
+        lastDeckScrollY_ = world.y;
+        pointerDown_ = true;
+        pressPos_ = world;
+        return true;
+    }
+    onDeckToggleClicked();
+    return true;
+}
+
+bool BattleInteractionLayer::Impl::handlePendingSelectionPointerDown(
+    const cocos2d::Vec2& world) {
+    if (layout_ != nullptr) {
+        const auto card = layout_->hitCard(world);
+        if (dragKind_ == ActionKind::PlayCard && card.has_value() &&
+            *card == dragItemUid_) {
+            cancelDrag();
+            return true;
+        }
+
+        const auto potion = layout_->hitPotion(world);
+        if (dragKind_ == ActionKind::UsePotion && potion.has_value() &&
+            *potion == dragItemUid_) {
+            cancelDrag();
+            return true;
+        }
+
+        if (isEndTurnButtonHit(world) || isDeckButtonHit(world) ||
+            isAbandonButtonHit(world) || isPauseButtonHit(world)) {
+            cancelDrag();
+            return true;
+        }
+
+        if (card.has_value() || potion.has_value()) {
+            cancelDrag();
+            return true;
+        }
+
+        const EntityId target = layout_->hitEntity(world);
+        if (!dragNeedsTarget_) {
+            if (target == kNoEntity) {
+                finishDrag(kNoEntity);
+            } else {
+                cancelDrag();
+            }
+            return true;
+        }
+        if (target != kNoEntity) {
+            finishDrag(target);
+            return true;
+        }
+    }
+    cancelDrag();
+    return true;
+}
+
+void BattleInteractionLayer::Impl::handleBattleFirstPointerDown(
+    const cocos2d::Vec2& world, InputSource source) {
+    if (tryPickCard(world) || tryPickPotion(world) ||
+        tryClickBattleButton(world)) {
+        pointerDown_ = true;
+        pressPos_ = world;
+        return;
+    }
+
+    trySelectActor(world, source);
+    pointerDown_ = true;
+    pressPos_ = world;
+}
+
+void BattleInteractionLayer::Impl::handleChoicePointerDown(
+    const cocos2d::Vec2& world) {
+    if (owner_ == nullptr) return;
+    for (const ChoiceOption& opt : choicePrompt_.options) {
+        const std::string name =
+            std::string(kChoiceOptionPrefix) + std::to_string(opt.id);
+        if (IsNodeHit(owner_, name, world)) {
+            onChoiceOptionClicked(opt.id);
+            return;
+        }
+    }
+    if (IsNodeHit(owner_, kChoiceConfirmButtonName, world)) {
+        onChoiceConfirm();
+        return;
+    }
+    if (IsNodeHit(owner_, kChoiceCancelButtonName, world)) {
+        onChoiceCancel();
+    }
+}
+
+bool BattleInteractionLayer::Impl::tryPickCard(const cocos2d::Vec2& world) {
+    if (layout_ == nullptr) return false;
+    auto card = layout_->hitCard(world);
+    if (!card.has_value()) return false;
+    onCardPressed(selectedActor_, *card);
+    return true;
+}
+
+bool BattleInteractionLayer::Impl::tryPickPotion(const cocos2d::Vec2& world) {
+    if (layout_ == nullptr) return false;
+    auto potion = layout_->hitPotion(world);
+    if (!potion.has_value()) return false;
+    onPotionPressed(selectedActor_, *potion);
+    return true;
+}
+
+bool BattleInteractionLayer::Impl::tryClickBattleButton(
+    const cocos2d::Vec2& world) {
+    if (isEndTurnButtonHit(world)) {
+        onEndTurnClicked(selectedActor_);
+        return true;
+    }
+    if (isDeckButtonHit(world)) {
+        onDeckToggleClicked();
+        return true;
+    }
+    if (isAbandonButtonHit(world)) {
+        onAbandonClicked();
+        return true;
+    }
+    if (isPauseButtonHit(world)) {
+        onPauseClicked();
+        return true;
+    }
+    return false;
+}
+
+bool BattleInteractionLayer::Impl::trySelectActor(const cocos2d::Vec2& world,
+                                                  InputSource source) {
+    if (layout_ == nullptr) return false;
+    const EntityId actor = layout_->hitEntity(world);
+    if (actor != kNoEntity) {
+        bool selectable = false;
+        if (service_ != nullptr) {
+            const std::vector<EntityId>& readyActors =
+                service_->view().readyActors;
+            selectable =
+                std::find(readyActors.begin(), readyActors.end(), actor) !=
+                readyActors.end();
+        }
+        if (selectable) onActorSelected(actor);
+        if (source == InputSource::Touch) {
+            updateActorHover(world);
+        }
+        return true;
+    }
+    if (source == InputSource::Touch) {
+        updateActorHover(world);
+    }
+    return false;
+}
+
+void BattleInteractionLayer::Impl::updateMapHover(
+    const cocos2d::Vec2& world) {
+    if (mapLayout_ == nullptr || mapHandler_ == nullptr) return;
+
+    const std::uint32_t nodeId = mapLayout_->hitMapNode(world);
+    if (nodeId == hoveredMapNode_) return;
+
+    hoveredMapNode_ = nodeId;
+    mapHandler_->onMapNodeHovered(nodeId);
+}
+
+void BattleInteractionLayer::Impl::handleMapClick(
+    const cocos2d::Vec2& world) {
+    if (mapLayout_ == nullptr || mapHandler_ == nullptr) return;
+
+    const std::uint32_t nodeId = mapLayout_->hitMapNode(world);
+    if (nodeId == 0) return;
+
+    mapHandler_->onMapNodeClicked(nodeId);
+}
+
+void BattleInteractionLayer::Impl::updateActorHover(
+    const cocos2d::Vec2& world) {
+    if (layout_ == nullptr || service_ == nullptr) return;
+
+    const EntityId actor = layout_->hitEntity(world);
+    if (actor == hoveredActor_) return;
+
+    if (actor == kNoEntity) {
+        clearActorHover();
+        return;
+    }
+
+    hoveredActor_ = actor;
+    const std::vector<ActionOption> options = fetchOptions(actor);
+    if (feedback_) feedback_->setHoveredActor(actor, options);
+    if (events_) events_->onActorHovered(actor);
+}
+
+void BattleInteractionLayer::Impl::clearActorHover() {
+    if (hoveredActor_ == kNoEntity) return;
+
+    hoveredActor_ = kNoEntity;
+    if (feedback_) feedback_->setHoveredActor(kNoEntity, {});
+    if (events_) events_->onActorHovered(kNoEntity);
+}
+
+void BattleInteractionLayer::Impl::onActorSelected(EntityId actor) {
+    selectedActor_ = actor;
+    if (feedback_) feedback_->setSelectedActor(actor);
+    if (events_) events_->onActorSelected(actor);
+
+    if (actor != kNoEntity && hoveredActor_ == actor && feedback_) {
+        const std::vector<ActionOption> options = fetchOptions(actor);
+        feedback_->setHoveredActor(actor, options);
+    }
+}
+
+void BattleInteractionLayer::Impl::updateDeckScrollByPointer(
+    const cocos2d::Vec2& world) {
+    if (!deckOpen_ || !deckScrollActive_ || feedback_ == nullptr) return;
+
+    const float deltaY = (lastDeckScrollY_ - world.y) * kTouchScrollScale;
+    lastDeckScrollY_ = world.y;
+    feedback_->scrollDeck(deltaY);
+}
+
+bool BattleInteractionLayer::Impl::hasActiveDrag() const {
+    return inputState_ == InputState::CardSelected ||
+           inputState_ == InputState::Dragging;
+}
+
+bool BattleInteractionLayer::Impl::isEndTurnButtonHit(
+    const cocos2d::Vec2& world) const {
+    return IsNodeHit(owner_, kEndTurnButtonName, world);
+}
+
+bool BattleInteractionLayer::Impl::isDeckButtonHit(
+    const cocos2d::Vec2& world) const {
+    return IsNodeHit(owner_, kDeckButtonName, world);
+}
+
+bool BattleInteractionLayer::Impl::isAbandonButtonHit(
+    const cocos2d::Vec2& world) const {
+    return IsNodeHit(owner_, kAbandonButtonName, world);
+}
+
+bool BattleInteractionLayer::Impl::isPauseButtonHit(
+    const cocos2d::Vec2& world) const {
+    return IsNodeHit(owner_, kPauseButtonName, world);
+}
+
+bool BattleInteractionLayer::Impl::isRewardSkipButtonHit(
+    const cocos2d::Vec2& world) const {
+    return IsNodeHit(owner_, kRewardSkipButtonName, world);
+}
+
+}  // namespace spire::battle::ui
