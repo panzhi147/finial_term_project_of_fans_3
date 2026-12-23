@@ -17,6 +17,10 @@ class BattleRenderer final : public battle::ui::IBattleLayoutQuery,
     ~BattleRenderer() override;
     BattleRenderer(const BattleRenderer&) = delete;
     BattleRenderer& operator=(const BattleRenderer&) = delete;
+    // 宿主可接入 BattleService::previewCard，仅在拖拽目标改变时查询。
+    std::function<std::optional<battle::BattleCardView>(Id, Uid, Id)> previewCard;
+    // 交互层在指针移动时传入世界坐标，离开窗口时传空值。
+    void hoverAt(std::optional<Vec2> world);
     void resize();
     void present(const battle::BattleView& snapshot);
     void setAppearance(Appearance look);
@@ -64,7 +68,7 @@ class BattleRenderer final : public battle::ui::IBattleLayoutQuery,
     std::vector<battle::ui::RewardView> rewards;
     std::vector<battle::BattleCardView> deck;
     battle::ChoicePrompt prompt;
-    std::vector<Id> highlights;
+    std::optional<std::vector<Id>> highlights;
     Uid hotReward = 0;
     Id selected = battle::kNoEntity;
     string hoverText;
@@ -73,6 +77,8 @@ class BattleRenderer final : public battle::ui::IBattleLayoutQuery,
     std::map<battle::PileType, Rect> tabs;
     bool resumeChoice = false;
     float offset = 0;
+    std::optional<battle::BattleCardView> draggedCard;
+    Id dragActor = battle::kNoEntity, previewTarget = battle::kNoEntity;
     Vec2 start;
     Node* ghost = nullptr;
     void clearProxies();

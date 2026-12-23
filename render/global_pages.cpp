@@ -76,7 +76,9 @@ void records(Node* p, const GlobalView& v) {
 Node* globalPage(const GlobalView& v) {
     auto* p = Node::create();
     fit(p);
-    art(p, "bg/bg_title", screen);
+    const Rect sky = box(640, 360, 1350, 750);
+    art(p, "bg/bg_title", sky, true);
+    art(p, "bg/tower", sky, true);
     if (v.page == Page::Home)
         home(p, v);
     else {

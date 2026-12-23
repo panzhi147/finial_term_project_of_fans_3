@@ -9,15 +9,31 @@ template <class Map, class Key> string lookup(const Map& map, Key id, const stri
     auto i = map.find(id);
     return i == map.end() ? fallback : i->second;
 }
-void pile(Node* n, float x, const string& type, const string& title, size_t count) {
-    art(n, "ui/pile_" + type, box(x, 78, 60, 60));
-    caption(n, title + " " + to_string(count), box(x, 29, 87, 26), 17);
+const Color3B red{255, 78, 79};
+void number(Node* p, const string& value, Rect r, int size, Color3B color = ivory) {
+    Rect shadow = r;
+    shadow.origin += Vec2(1, -2);
+    caption(p, value, shadow, size, ink);
+    caption(p, value, r, size, color);
 }
-
+void vulnerable(Node* p, Rect r) {
+    auto* d = cocos2d::DrawNode::create();
+    p->addChild(d);
+    d->setPosition(center(r));
+    d->setScale(std::min(r.size.width, r.size.height) / 32);
+    const cocos2d::Color4F c{.98f, .16f, .19f, 1};
+    d->drawSolidCircle({-6, 5}, 8, 0, 24, c);
+    d->drawSolidCircle({6, 5}, 8, 0, 24, c);
+    d->drawTriangle({-14, 5}, {14, 5}, {0, -14}, c);
+    const cocos2d::Color4F line{.24f, .02f, .04f, 1};
+    d->drawSegment({1, 12}, {-3, 2}, 1.5f, line);
+    d->drawSegment({-3, 2}, {3, 2}, 1.5f, line);
+    d->drawSegment({3, 2}, {-1, -11}, 1.5f, line);
+}
 template <class Unit>
 void figure(Board& board, Node* p, const Unit& u, float x, float w, const string& key,
             const string& name, bool selected, const Appearance& look) {
-    const float foot = 330;
+    const float foot = 249;
     Rect bounds = box(x, foot + 115, w, 230);
     if (u.alive)
         board.units[u.id] = bounds;
@@ -27,9 +43,7 @@ void figure(Board& board, Node* p, const Unit& u, float x, float w, const string
     shadow->setScaleY(.09f);
     shadow->setPosition(x, foot + 6);
     shadow->drawSolidCircle({0, 0}, w * .42f, 0, 48, {0, 0, 0, .54f});
-    if (selected)
-        shadow->drawCircle({0, 0}, w * .46f, 0, 52, false, cocos2d::Color4F(cocos2d::Color4B(gold)));
-    auto* sprite = art(base, key, box(x, foot + 138, w, 278));
+    auto* sprite = art(base, key, box(x, foot + 115, w, 230));
     if (sprite) {
         sprite->setAnchorPoint({.5f, 0});
         sprite->setPosition(x, foot - 2);
@@ -37,57 +51,71 @@ void figure(Board& board, Node* p, const Unit& u, float x, float w, const string
             sprite->setOpacity(70);
         board.figures[u.id] = sprite;
     }
-    fill(base, box(x, foot - 18, std::min(w - 8, 158.f), 26), ink, 170);
-    caption(base, name + (u.alive ? "" : " · 倒地"), box(x, foot - 17, w, 28), 19,
-            selected ? gold : ivory);
-    const float len = std::min(w - 18, 202.f);
-    Rect bar = box(x, foot - 47, len, 37);
-    art(base, "ui/hp_bar_bg", bar, true);
+    if (!u.alive || selected)
+        caption(base, name + (u.alive ? "" : " · 倒地"), box(x, foot + 244, w, 25), 16, gold);
+    float len = std::min(w - 16, 158.f);
+    Rect bar = box(x, foot - 30, len, 12);
+    fill(base, bar, ink);
     float ratio = u.maxHp > 0 ? std::clamp(float(u.hp) / u.maxHp, 0.f, 1.f) : 0;
     if (ratio > 0)
-        art(base, "ui/hp_bar_fill", {bar.origin.x + len * .045f, foot - 59, len * .91f * ratio, 23},
-            true);
-    art(base, u.block > 0 ? "ui/hp_bar_frame_block" : "ui/hp_bar_frame", bar, true);
-    caption(base, to_string(u.hp) + " / " + to_string(u.maxHp), box(x, foot - 47, len * .72f, 23), 17);
+        fill(base, {bar.getMinX() + 2, bar.getMinY() + 2, (len - 4) * ratio, 8}, red);
+    frame(base, bar, u.block > 0 ? aqua : Color3B{37, 67, 65}, 1.5f);
+    number(base, to_string(u.hp) + "/" + to_string(u.maxHp), box(x, foot - 29, len * .7f, 26), 19);
     if (u.block > 0) {
-        auto shield = box(bar.origin.x + 4, foot - 46, 40, 42);
+        Rect shield = box(bar.getMinX(), foot - 29, 38, 38);
         art(base, "ui/ui_block", shield);
-        caption(base, to_string(u.block), shield, 19);
+        number(base, to_string(u.block), shield, 17);
     }
-    float step = std::min(62.f, w / std::max<size_t>(u.statuses.size(), 1));
+    float step = std::min(36.f, len / std::max<size_t>(1, u.statuses.size()));
     int idx = 0;
     for (auto& st : u.statuses) {
-        float sx = x + step * (idx++ - (u.statuses.size() - 1) * .5f);
-        auto path = look.icon("status." + to_string(st.id), st.id == 1   ? "powers/power_vulnerable"
-                                                            : st.id == 2 ? "powers/power_weak"
-                                                                         : "");
-        if (!art(base, path, box(sx - step * .2f, 242, step * .54f, 32)))
-            caption(base, look.tr(st.nameKey, "#" + to_string(st.id)),
-                    box(sx - step * .2f, 242, step * .54f, 30), 15, gold);
-        caption(base, to_string(st.stacks), box(sx + step * .23f, 242, step * .4f, 26), 17);
+        auto key = "status." + to_string(st.id);
+        auto title = look.tr(key, look.tr(st.nameKey, "状态"));
+        float sx = bar.getMinX() + step * (idx++ + .5f);
+        Rect area = box(sx, 193, step - 1, 30);
+        const bool hurt = title == "易伤" || look.icon(key, "") == "powers/power_vulnerable";
+        if (hurt)
+            vulnerable(base, area);
+        else if (!art(base, look.icon(key, ""), area))
+            caption(base, title, area, 14, gold);
+        number(base, to_string(st.stacks), box(sx + step * .3f, 185, 20, 18), 15, hurt ? red : ivory);
+        board.hints.push_back({area, title + "  × " + to_string(st.stacks),
+                               hurt ? "受到攻击时承受更多伤害。" : name + " 的当前状态"});
     }
 }
 } // namespace
 void Board::draw(Node* p, const BattleView& v, EntityId selected, const Appearance& look) {
     p->removeAllChildren();
     *this = Board{};
-    art(p, "bg/bg_combat", screen);
-    fill(p, {0, 650, 1280, 70}, ink, 228);
-    fill(p, {0, 648, 1280, 2}, {151, 121, 77});
+    for (auto layer : {"00", "01_c", "02_c"})
+        art(p, string("hud/dock_") + layer, screen, true);
+    art(p, "hud/dock_03_c", box(640, 507, 1280, 426), true);
+    art(p, "hud/dock_04_b", box(640, 196, 1280, 392), true);
+    art(p, "hud/dock_05_b", screen, true);
+    fill(p, screen, {15, 32, 71}, 83);
+    art(p, "hud/top_bar", box(640, 689, 1280, 62), true);
     auto* shade = cocos2d::LayerGradient::create({5, 9, 18, 0}, {5, 9, 18, 244}, {0, -1});
     shade->setContentSize({1280, 310});
     p->addChild(shade);
-    caption(p, "第 " + to_string(v.round) + " 回合", box(640, 685, 192, 45), 25, gold);
-    auto control = [&](string name, float x, float w, string title) {
-        Rect r = box(x, 685, w, 42);
-        buttons[name] = r;
-        button(p, name, r, title);
+    auto control = [&](string key, float x, string icon, string title, string detail) {
+        Rect area = box(x, 694, 45, 45);
+        buttons[key] = area;
+        art(p, "hud/" + icon, area);
+        hints.push_back({area, title, detail});
     };
-    control("DeckButton", 970, 102, "牌组");
-    control("PauseButton", 1084, 102, "暂停");
-    control("AbandonButton", 1209, 120, "放弃");
+    control("DeckButton", 1190, "top_bar_deck", "牌组", "查看本场出战牌组。");
+    control("PauseButton", 1244, "top_bar_settings", "暂停", "打开战斗菜单。");
+    if (look.deckSize)
+        number(p, to_string(*look.deckSize), box(1204, 681, 28, 20), 16);
+    buttons["MapButton"] = box(1137, 694, 46, 46);
+    art(p, "hud/top_bar_map", box(1137, 694, 41, 41));
+    hints.push_back({buttons["MapButton"], "地图",
+                     "遭遇编号 " + to_string(v.encounter) + "   第 " + to_string(v.round) + " 回合"});
+    buttons["AbandonButton"] = box(1077, 694, 44, 41);
+    number(p, "×", buttons["AbandonButton"], 27, muted);
+    hints.push_back({buttons["AbandonButton"], "放弃", "打开退出选项。"});
     buttons["EndTurnButton"] = box(1165, 169, 184, 58);
-    art(p, "ui/btn_end_turn", buttons["EndTurnButton"], true);
+    art(p, "ui/btn_end_turn", box(1165, 169, 222, 92), true);
     caption(p, "结束回合", buttons["EndTurnButton"], 23);
 
     const BattleActorView* actor = nullptr;
@@ -103,7 +131,7 @@ void Board::draw(Node* p, const BattleView& v, EntityId selected, const Appearan
         figure(*this, p, a, x, step - 10,
                hero.empty() ? "intents/intent_unknown"
                             : look.icon("character." + hero + ".portrait", "sprites/hero_" + hero),
-               title + (a.endedTurn ? " · 已结束" : ""), selected == a.id, look);
+               title + (a.endedTurn ? " · 已结束" : ""), v.party.size() > 1 && selected == a.id, look);
         if (a.id == selected)
             actor = &a;
     }
@@ -115,13 +143,31 @@ void Board::draw(Node* p, const BattleView& v, EntityId selected, const Appearan
                lookup(look.names, e.id, "敌人 " + to_string(e.id)), false, look);
         if (!e.alive)
             continue;
-        art(p, lookup(look.intents, e.intentMove, "intents/intent_unknown"), box(x - 24, 607, 50, 50));
-        caption(p, to_string(e.intentValue), box(x + 16, 607, 48, 42), 24, coral);
-        if (e.intentTarget != kNoEntity) {
-            fill(p, box(x, 565, std::min(151.f, step - 16), 25), ink, 176);
-            caption(p, "→ " + lookup(look.names, e.intentTarget, to_string(e.intentTarget)),
-                    box(x, 565, std::min(148.f, step - 16), 27), 16, ivory);
+        string kind = e.intentHits ? (e.intentBlock ? "attack_defend" : "attack")
+                                   : (e.intentBlock ? "defend" : "unknown");
+        string values;
+        if (e.intentHits) {
+            values = e.intentTargets.size() > 1 ? "攻击" : to_string(e.intentValue);
+            if (e.intentHits > 1)
+                values += " × " + to_string(e.intentHits);
         }
+        if (e.intentBlock)
+            values += " 格挡 " + to_string(e.intentBlock);
+        float y = std::min(574.f, units.at(e.id).getMaxY() + 33);
+        if (figures.count(e.id))
+            y = std::min(574.f, figures.at(e.id)->getBoundingBox().getMaxY() + 40);
+        art(p, lookup(look.intents, e.intentMove, "intents/intent_" + kind), box(x, y, 47, 47));
+        number(p, values, box(x, y - 18, step - 18, 23), 17);
+        string targets;
+        for (auto id : e.intentTargets) {
+            if (!targets.empty())
+                targets += "、";
+            targets += lookup(look.names, id, to_string(id));
+        }
+        if (targets.empty() && e.intentTarget != kNoEntity)
+            targets = lookup(look.names, e.intentTarget, to_string(e.intentTarget));
+        hints.push_back({box(x, y - 7, 90, 69), e.intentName.empty() ? "敌方意图" : e.intentName,
+                         values + (targets.empty() ? "" : "   目标 · " + targets)});
     }
     if (!actor) {
         caption(p, "等待行动", box(640, 109, 340, 60), 27, muted);
@@ -129,40 +175,98 @@ void Board::draw(Node* p, const BattleView& v, EntityId selected, const Appearan
     }
     auto& a = *actor;
     bool green = lookup(look.heroes, a.id, "") == "silent";
-    caption(p, lookup(look.names, a.id, "角色 " + to_string(a.id)), {23, 662, 141, 45}, 22, gold, true);
-    float left = 174;
-    float dx = std::min(53.f, 342.f / std::max<size_t>(1, a.potions.size() + a.relics.size()));
-    for (auto& pot : a.potions) {
-        Rect r = box(left + dx / 2, 685, dx - 4, 47);
-        left += dx;
+    auto portrait = box(35, 694, 46, 46);
+    art(p, "hud/top_bar_char_backdrop", portrait);
+    art(p, "hud/" + a.characterId, box(35, 694, 40, 40));
+    hints.push_back(
+        {portrait, lookup(look.names, a.id, a.characterId), "第 " + to_string(v.round) + " 回合"});
+    art(p, "hud/top_bar_heart", box(94, 694, 34, 34));
+    auto hp = to_string(a.hp) + "/" + to_string(a.maxHp);
+    number(p, hp, box(148, 694, 74, 32), 21, red);
+    hints.push_back({box(131, 694, 110, 40), "生命值", hp + "   格挡 " + to_string(a.block)});
+    if (look.goldCount) {
+        art(p, "hud/top_bar_gold", box(227, 694, 33, 33));
+        number(p, to_string(*look.goldCount), box(270, 694, 53, 32), 21, gold);
+        hints.push_back(
+            {box(252, 694, 92, 42), "金币", "当前持有 " + to_string(*look.goldCount) + " 枚金币。"});
+    }
+    size_t slots = 3;
+    for (const auto& pot : a.potions)
+        slots = std::max(slots, size_t(pot.slot) + 1);
+    float dx = std::min(46.f, 164.f / slots);
+    fill(p, box(391, 694, dx * slots + 10, 42), ink, 212);
+    auto slotRect = [&](int index) {
+        return box(391 + (index + .5f - slots * .5f) * dx, 694, dx - 3, 38);
+    };
+    for (size_t j = 0; j < slots; j++) {
+        auto area = slotRect(j);
+        float x = area.getMidX();
+        frame(p, box(x, 691, dx * .34f, 18), {66, 83, 91}, 2);
+        fill(p, box(x, 703, dx * .23f, 6), {66, 83, 91});
+    }
+    for (const auto& pot : a.potions) {
         if (pot.consumed)
             continue;
-        potions.push_back({pot.slot, r});
-        if (!art(p, look.potion(pot.defId), r))
-            caption(p, look.tr(pot.nameKey, "药 " + to_string(pot.slot)), r, 14);
+        auto area = slotRect(pot.slot);
+        potions.push_back({pot.slot, area});
+        auto key = "potion." + to_string(pot.defId);
+        if (!art(p, look.potion(pot.defId), area))
+            caption(p, "药水", area, 13);
+        hints.push_back({area, look.tr(key, "药水"), look.tr(key + ".desc", "拖动以使用。")});
     }
+    if (look.floor) {
+        art(p, "hud/top_bar_floor", box(530, 694, 33, 33));
+        number(p, to_string(*look.floor), box(564, 694, 35, 32), 21);
+        hints.push_back({box(546, 694, 70, 44), "第 " + to_string(*look.floor) + " 层",
+                         "第 " + to_string(v.round) + " 回合"});
+    }
+    dx = std::min(45.f, 620.f / std::max<size_t>(1, a.relics.size()));
+    int j = 0;
     for (auto id : a.relics) {
-        if (!art(p, look.relic(id), box(left + dx / 2, 685, dx - 4, 47)))
-            caption(p, "遗物 " + to_string(id), box(left + dx / 2, 685, dx, 40), 14);
-        left += dx;
+        auto area = box(30 + dx * j++, 638, dx - 2, 42);
+        auto key = "relic." + to_string(id);
+        if (!art(p, look.relic(id), area))
+            caption(p, look.tr(key, "遗物"), area, 14);
+        hints.push_back({area, look.tr(key, "遗物"), look.tr(key + ".desc", "已装备")});
     }
-    auto drawPile = [&](PileType type, float x, const string& key, const string& label, size_t count) {
-        piles[type] = box(x, 62, 92, 104);
-        pile(p, x, key, label, count);
+    auto drawPile = [&](PileType type, float x, string key, string title, size_t count) {
+        auto area = box(x, 47, 78, 86);
+        piles[type] = area;
+        art(p, "ui/pile_" + key, box(x, 47, 71, 71));
+        auto badge = box(x + (x < 640 ? 19 : -18), 31, 36, 36);
+        art(p, "hud/pile_button_count", badge);
+        number(p, to_string(count), badge, 17);
+        hints.push_back({area, title, "共 " + to_string(count) + " 张，点击查看。"});
     };
-    drawPile(PileType::Draw, 86, "draw", "抽牌", a.drawPileCount);
-    drawPile(PileType::Discard, 1113, "discard", "弃牌", a.discardPileCount);
-    drawPile(PileType::Exhaust, 1212, "exhaust", "消耗", a.exhaustPileCount);
-    art(p, green ? "ui/energy_orb_silent" : "ui/energy_orb", box(86, 179, 104, 104));
-    caption(p, to_string(a.energy), box(86, 184, 65, 66), 42);
-    caption(p, "能量", box(86, 148, 60, 25), 15);
-    float gap = std::min(163.f, 690.f / std::max(1, int(a.hand.size()) - 1));
+    drawPile(PileType::Draw, 49, "draw", "抽牌堆", a.drawPileCount);
+    drawPile(PileType::Discard, 1230, "discard", "弃牌堆", a.discardPileCount);
+    drawPile(PileType::Exhaust, 1142, "exhaust", "消耗堆", a.exhaustPileCount);
+    auto orb = box(108, 152, 92, 92);
+    if (!art(p, "cards/orb_" + a.characterId, orb))
+        art(p, "ui/energy_orb", orb);
+    number(p, to_string(a.energy) + "/" + to_string(a.maxEnergy), box(108, 154, 67, 37), 26);
+    if (a.characterId == "regent" || a.stars || a.forgeBonus) {
+        auto area = box(78, 110, 63, 63);
+        art(p, "hud/energy_star", area);
+        number(p, to_string(a.stars), box(78, 110, 32, 27), 19);
+        hints.push_back(
+            {area, "辉星", "剩余 " + to_string(a.stars) + "   铸造加成 " + to_string(a.forgeBonus)});
+    }
+    hints.push_back({orb, "能量", "用于打出手牌。"});
+    if (a.characterId == "necrobinder" || a.ostyMaxHp)
+        number(p, "奥斯提 " + to_string(a.ostyHp) + "/" + to_string(a.ostyMaxHp), box(663, 694, 146, 32),
+               17, aqua);
+    float gap = std::min(132.f, 700.f / std::max(1, int(a.hand.size()) - 1));
     i = 0;
-    for (auto& card : a.hand) {
+    for (const auto& card : a.hand) {
         float off = gap * (i++ - (a.hand.size() - 1) * .5f);
-        Rect r = box(640 + off, 111 - 0.00007f * off * off, 151, 208);
-        cards.push_back({card.uid, r});
-        cardFace(p, r, card, look, green);
+        Rect area = box(640 + off, 39 - .00038f * off * off, 167, 230);
+        float angle = off * .024f;
+        cards.push_back({card.uid, area, angle});
+        auto* pivot = group(p, "Hand_" + to_string(card.uid));
+        pivot->setPosition(center(area));
+        pivot->setRotation(angle);
+        cardFace(pivot, box(0, 0, 167, 230), card, look, green);
     }
 }
 } // namespace spire::render

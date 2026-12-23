@@ -1,0 +1,230 @@
+#include "route_map.hpp"
+#include "2d/CCClippingRectangleNode.h"
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+namespace spire::render {
+namespace {
+const Rect viewport{135, 0, 820, 710};
+const char* icons[] = {"monster", "elite", "unknown", "shop", "rest", "chest", "chest_boss", "start"};
+const char* labels[] = {"敌人", "精英", "未知", "商人", "休息", "宝箱", "首领", "起点"};
+const Color3B dark{40, 33, 36}, faint{84, 73, 101};
+using Draw = cocos2d::DrawNode;
+void path(Draw* brush, Vec2 a, Vec2 b, bool used, float start, float end) {
+    auto d = b - a;
+    float length = d.length();
+    if (length <= start + end)
+        return;
+    Vec2 along = d / length, normal{-along.y, along.x};
+    auto at = [&](float t) {
+        float f = t / length;
+        return a + along * t + normal * (std::sin(3.14159f * f) * std::sin(7 * f + a.x) * 4.5f);
+    };
+    auto c = used ? cocos2d::Color4F{.11f, .08f, .17f, 1} : cocos2d::Color4F{.28f, .23f, .35f, .82f};
+    for (float i = start; i < length - end; i += 15.5f)
+        brush->drawSegment(at(i), at(i + 5), 1.65f, c);
+}
+void circle(Node* p, float diameter) {
+    float sz = diameter * 1.62f;
+    if (auto* s = art(p, "map/circle", box(-1, 1, sz, sz))) {
+        s->setColor(dark);
+        s->setRotation(180);
+    }
+}
+} // namespace
+void RouteMap::present(const RouteView& v) {
+    removeAllChildren();
+    points.clear();
+    choices.clear();
+    rooms.clear();
+    tips.clear();
+    hovered.clear();
+    offset = Vec2::ZERO;
+    fit(this);
+    if (!v.readOnly)
+        art(this, "bg/bg_combat", screen, true);
+    fill(this, screen, {3, 5, 12}, 216);
+    std::map<int, std::vector<const RouteNode*>> rows;
+    std::map<string, float> radius;
+    size_t widest = 0;
+    int lanes = 0;
+    for (const auto& n : v.nodes) {
+        if (n.id.empty() || !points.emplace(n.id, Vec2::ZERO).second)
+            continue;
+        auto& row = rows[n.floor];
+        row.push_back(&n);
+        widest = std::max(widest, row.size());
+        if (n.lane && *n.lane >= 0 && *n.lane < 10000)
+            lanes = std::max(lanes, *n.lane + 1);
+    }
+    float width = std::max(viewport.size.width, 112.f * std::max(widest, size_t(lanes)));
+    float y = 0, prev = 0;
+    string current, available;
+    for (auto& pair : rows) {
+        auto& row = pair.second;
+        float margin = 39;
+        for (auto* n : row) {
+            float r = n->kind == RoomIcon::Boss ? 120 : n->kind == RoomIcon::Start ? 78 : 20;
+            radius[n->id] = std::min(r, width / row.size() * .42f);
+            margin = std::max(margin, radius[n->id]);
+        }
+        y += prev ? prev + margin + 44 : margin + 30;
+        prev = margin;
+        std::set<int> occupied;
+        std::map<string, int> columns;
+        for (auto* n : row)
+            if (n->lane && *n->lane >= 0 && *n->lane < lanes && occupied.insert(*n->lane).second)
+                columns[n->id] = *n->lane;
+        int next = 0;
+        float step = std::min(286.f, width / std::max(row.size(), size_t(lanes)));
+        for (auto* n : row) {
+            if (!columns.count(n->id)) {
+                while (occupied.count(next))
+                    ++next;
+                columns[n->id] = next++;
+            }
+            if (n->state == RouteState::Current)
+                current = n->id;
+            if (n->state == RouteState::Available && available.empty())
+                available = n->id;
+        }
+        for (auto* n : row) {
+            int col = columns.at(n->id);
+            float x = width / 2 + step * (col + .5f - std::max({int(row.size()), lanes, next}) * .5f);
+            float seed = col * 2.13f + pair.first * 3.78f;
+            points.at(n->id) = {x + (row.size() > 1 ? 8 * std::sin(seed) : 0),
+                                y + (row.size() > 1 ? 10 * std::cos(seed) : 0)};
+        }
+    }
+    float height = std::max(viewport.size.height, y + prev + 36);
+    limit = {width - viewport.size.width, height - viewport.size.height};
+    float shift = (height - y - prev - 36) * .5f;
+    for (auto& p : points)
+        p.second.y += shift;
+    auto* paperClip = cocos2d::ClippingRectangleNode::create(screen);
+    addChild(paperClip);
+    parchment = group(paperClip, "Parchment");
+    int count = std::max(2, int(std::ceil(height / 790)));
+    float h = (height + 116) / count;
+    for (int i = 0; i < count; i++) {
+        auto key = i == 0 ? "map/bottom" : i == count - 1 ? "map/top" : "map/middle";
+        if (auto* s = art(parchment, key, box(558, (i + .5f) * h - 61, 1148, h + 1), true))
+            s->setColor({241, 249, 255});
+    }
+    auto* clip = cocos2d::ClippingRectangleNode::create(viewport);
+    addChild(clip);
+    sheet = group(clip, "Routes");
+    auto* brush = Draw::create();
+    sheet->addChild(brush);
+    for (bool used : {false, true})
+        for (auto& e : v.edges)
+            if (e.traversed == used && points.count(e.from) && points.count(e.to))
+                path(brush, points.at(e.from), points.at(e.to), used, radius.at(e.from),
+                     radius.at(e.to));
+    for (auto& pair : rows)
+        for (auto* room : pair.second) {
+            const auto& n = *room;
+            auto pos = points.at(n.id);
+            bool active = n.state == RouteState::Current;
+            bool locked = n.state == RouteState::Locked;
+            float r = radius.at(n.id);
+            auto* node = group(sheet, "Room_" + n.id);
+            node->setPosition(pos);
+            int kind = static_cast<int>(n.kind);
+            bool large = n.kind == RoomIcon::Boss || n.kind == RoomIcon::Start;
+            float size = large ? 2 * r : 69;
+            auto rect = box(0, 0, size, size);
+            auto* icon = art(node, n.image, rect);
+            if (!icon)
+                icon = art(node, string("map/") + icons[kind], rect);
+            if (icon) {
+                if (n.kind == RoomIcon::Start || n.image == "map/waterfall")
+                    icon->setColor(locked && n.kind != RoomIcon::Start ? faint : dark);
+                else if (locked)
+                    icon->setOpacity(139);
+            }
+            if (active || n.state == RouteState::Visited)
+                circle(node, large ? 2 * r + 5 : 81);
+            if (active && !v.hero.empty())
+                art(node, "map/map_marker_" + v.hero, box(1, large ? r : 34, 23, 30));
+            float side = large ? 2 * r : 78;
+            rooms[n.id] = box(pos.x, pos.y, side, side);
+            tips[n.id] = (active ? "当前 · " : "") + (n.title.empty() ? string(labels[kind]) : n.title);
+            if (!v.readOnly && n.state == RouteState::Available)
+                choices[n.id] = rooms.at(n.id);
+        }
+    if (rows.empty())
+        caption(sheet, "暂无路线", box(width / 2, height / 2, 340, 50), 24, dark);
+    highlight = group(this, "Focus", 3);
+    scrollBy(limit * .5f);
+    if (!focus(current) && !focus(available))
+        scrollBy({0, -limit.y});
+    art(this, "map/legend", box(1146, 388, 245, 341), true);
+    caption(this, "图例", box(1145, 512, 160, 41), 31, {28, 49, 64});
+    int i = 0;
+    for (int kind : {2, 3, 5, 4, 0, 1}) {
+        float cy = 461 - 36 * i++;
+        art(this, string("map/") + icons[kind], box(1095, cy, 49, 49));
+        caption(this, labels[kind], box(1160, cy, 76, 32), 22, {47, 74, 99}, true);
+    }
+    button(this, "MapCloseButton", box(1142, 95, 189, 52), v.readOnly ? "返回战斗" : "返回主菜单");
+    caption(this, v.title, box(1143, 625, 223, 37), 22, ivory);
+    caption(this, v.subtitle, box(1153, 177, 220, 58), 17, muted);
+    art(this, "hud/top_bar", box(640, 741, 1280, 62), true);
+}
+void RouteMap::scrollBy(Vec2 delta) {
+    if (!sheet)
+        return;
+    offset.x = std::clamp(offset.x + delta.x, 0.f, limit.x);
+    offset.y = std::clamp(offset.y + delta.y, 0.f, limit.y);
+    sheet->setPosition(viewport.origin - offset);
+    parchment->setPositionY(-offset.y);
+    hoverAt({});
+}
+bool RouteMap::focus(const string& id) {
+    auto it = points.find(id);
+    if (it == points.end())
+        return false;
+    auto target = it->second - Vec2(viewport.size.width / 2, viewport.size.height / 2);
+    scrollBy(target - offset);
+    return true;
+}
+std::optional<string> RouteMap::hitRoute(Vec2 world) const {
+    if (!sheet || !viewport.containsPoint(convertToNodeSpace(world)))
+        return {};
+    auto local = sheet->convertToNodeSpace(world);
+    for (auto& p : choices)
+        if (p.second.containsPoint(local))
+            return p.first;
+    return {};
+}
+void RouteMap::hoverAt(std::optional<Vec2> world) {
+    if (!highlight)
+        return;
+    string id;
+    if (world && viewport.containsPoint(convertToNodeSpace(*world))) {
+        auto local = sheet->convertToNodeSpace(*world);
+        for (auto& p : rooms)
+            if (p.second.containsPoint(local)) {
+                id = p.first;
+                break;
+            }
+    }
+    if (hovered == id)
+        return;
+    hovered = id;
+    highlight->removeAllChildren();
+    if (id.empty())
+        return;
+    auto point = points.at(id) + sheet->getPosition();
+    if (choices.count(id)) {
+        auto* focusNode = group(highlight);
+        focusNode->setPosition(point);
+        circle(focusNode, rooms.at(id).size.width);
+    }
+    float x = std::clamp(point.x, 150.f, 915.f), y = point.y > 110 ? point.y - 65 : point.y + 65;
+    plate(highlight, box(x, y, 244, 44));
+    caption(highlight, tips.at(id), box(x, y, 226, 32), 19, ivory);
+}
+} // namespace spire::render

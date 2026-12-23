@@ -8,7 +8,8 @@ using std::to_string;
 namespace {
 std::optional<std::uint32_t> findHit(const std::vector<Area>& areas, Vec2 local) {
     for (auto i = areas.rbegin(); i != areas.rend(); ++i)
-        if (i->bounds.containsPoint(local))
+        if (i->bounds.containsPoint(
+                local.rotateByAngle(center(i->bounds), CC_DEGREES_TO_RADIANS(i->angle))))
             return i->id;
     return {};
 }
@@ -61,6 +62,15 @@ void BattleRenderer::setAppearance(Appearance look) {
 void BattleRenderer::present(const BattleView& v) {
     if (&v != &snapshot)
         snapshot = v;
+    for (const auto& a : snapshot.party) {
+        if (a.characterId.empty())
+            continue;
+        style.heroes[a.id] = a.characterId;
+        style.names[a.id] = style.tr("character." + a.characterId + ".name", a.characterId);
+    }
+    for (const auto& e : snapshot.enemies)
+        if (style.enemyNames.count(e.defId))
+            style.names[e.id] = style.enemyNames.at(e.defId);
     if (window == Window::Deck && pileTab &&
         std::none_of(snapshot.party.begin(), snapshot.party.end(),
                      [&](const auto& a) { return a.id == pileOwner; }))
@@ -94,6 +104,59 @@ BattleRenderer::Hit BattleRenderer::hitPotion(const Vec2& w) const {
 }
 BattleRenderer::Hit BattleRenderer::hitReward(const Vec2& w) const {
     return !busy && window == Window::Reward ? findHit(rewardAreas, root->convertToNodeSpace(w)) : Hit{};
+}
+void BattleRenderer::hoverAt(std::optional<Vec2> world) {
+    if (!world || blocked() || dragging) {
+        setHoveredActor(kNoEntity, {});
+        return;
+    }
+    auto point = root->convertToNodeSpace(*world);
+    for (const auto& hint : board.hints) {
+        if (!hint.bounds.containsPoint(point))
+            continue;
+        auto key = hint.title + "\n" + hint.detail + to_string(hint.bounds.getMidX());
+        if (hoverText == key)
+            return;
+        hoverText = key;
+        hover->removeAllChildren();
+        float x = std::clamp(hint.bounds.getMidX(), 164.f, 1116.f);
+        float y = hint.bounds.getMinY() > 125 ? hint.bounds.getMinY() - 57 : hint.bounds.getMaxY() + 57;
+        plate(hover, box(x, y, 310, 98));
+        caption(hover, hint.title, box(x, y + 25, 278, 30), 21, gold, true);
+        string lines;
+        int width = 0;
+        for (unsigned char c : hint.detail) {
+            if (c == '\n')
+                width = 0;
+            else if ((c & 0xc0) != 0x80) {
+                int n = c < 128 ? 1 : 2;
+                if (width + n > 32) {
+                    lines += '\n';
+                    width = 0;
+                }
+                width += n;
+            }
+            lines += c;
+        }
+        caption(hover, lines, box(x, y - 14, 278, 47), 17, ivory, true);
+        return;
+    }
+    if (auto uid = hitCard(*world)) {
+        string key = "card:" + to_string(*uid);
+        if (hoverText == key)
+            return;
+        for (const auto& a : snapshot.party)
+            if (a.id == selected)
+                for (const auto& card : a.hand)
+                    if (card.uid == *uid) {
+                        hoverText = key;
+                        hover->removeAllChildren();
+                        cardFace(hover, box(std::clamp(point.x, 126.f, 1154.f), 191, 238, 327), card,
+                                 style, a.characterId == "silent");
+                        return;
+                    }
+    }
+    setHoveredActor(hitEntity(*world), {});
 }
 void BattleRenderer::setSelectedActor(Id id) {
     if (selected == id)
@@ -157,9 +220,11 @@ void BattleRenderer::beginDrag(ActionKind kind, Id actor, Uid item, const std::v
         if (a.id == actor) {
             if (kind == ActionKind::PlayCard) {
                 for (auto& c : a.hand)
-                    if (c.uid == item)
-                        cardFace(ghost, box(0, 0, 156, 214), c, style,
-                                 style.heroes.count(actor) && style.heroes.at(actor) == "silent");
+                    if (c.uid == item) {
+                        draggedCard = c;
+                        dragActor = actor;
+                        cardFace(ghost, box(0, 0, 182, 250), c, style, a.characterId == "silent");
+                    }
             } else
                 for (auto& p : a.potions)
                     if (p.slot == item)
@@ -169,6 +234,16 @@ void BattleRenderer::beginDrag(ActionKind kind, Id actor, Uid item, const std::v
 void BattleRenderer::moveDrag(const Vec2& w, Id target, bool legal) {
     if (!dragging)
         return;
+    Id next = legal ? target : kNoEntity;
+    if (draggedCard && previewCard && next != previewTarget) {
+        previewTarget = next;
+        auto card = *draggedCard;
+        if (next != kNoEntity)
+            if (auto result = previewCard(dragActor, card.uid, next))
+                card = *result;
+        ghost->removeAllChildren();
+        cardFace(ghost, box(0, 0, 182, 250), card, style, style.heroes[dragActor] == "silent");
+    }
     Vec2 point = root->convertToNodeSpace(w);
     cursor->removeAllChildren();
     auto col = legal ? aqua : (target == kNoEntity ? gold : coral);
@@ -187,13 +262,24 @@ void BattleRenderer::moveDrag(const Vec2& w, Id target, bool legal) {
         ghost->setPosition(point);
         return;
     }
-    ghost->setPosition(start + d * .33f);
+    Vec2 anchor = start + d * .33f;
+    if (draggedCard)
+        anchor.y = std::max(anchor.y, 348.f);
+    ghost->setPosition(anchor);
+    d = point - anchor;
+    length = d.length();
+    if (length < 1)
+        return;
+    unit = d / length;
+    side = {-unit.y, unit.x};
     auto color = cocos2d::Color4F(cocos2d::Color4B(col));
-    for (float i = length * .34f + 75; i < length - 24; i += 14)
-        line->drawDot(start + unit * i, 3.2f, color);
+    for (float i = draggedCard ? 92.f : 39.f; i < length - 24; i += 14)
+        line->drawDot(anchor + unit * i, 3.2f, color);
     line->drawTriangle(point, point - unit * 24 + side * 11, point - unit * 24 - side * 11, color);
 }
 void BattleRenderer::endDrag() {
+    draggedCard.reset();
+    previewTarget = kNoEntity;
     dragging = false;
     ghost = nullptr;
     cursor->removeAllChildren();
@@ -210,6 +296,10 @@ void BattleRenderer::message(const string& text) {
                                               cocos2d::RemoveSelf::create(), nullptr));
 }
 void BattleRenderer::showReject(RejectReason r) {
+    if (r == RejectReason::ChoiceMismatch) {
+        message("请按提示重新选择，检查数量和候选牌");
+        return;
+    }
     static const char* messages[] = {
         "",         "战斗已经结束", "未找到角色", "角色已倒地", "本回合已结束", "找不到该物品",
         "能量不足", "当前无法使用", "目标无效",   "药水已使用", "选择已过期",   "当前阶段无法操作"};

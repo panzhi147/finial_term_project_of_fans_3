@@ -70,6 +70,9 @@ void Playback::begin(const BattleEvent& event) {
     string amount = to_string(event.amount);
     duration = .29f;
     Vec2 hand{640, 110};
+    for (const auto& area : board.cards)
+        if (area.id == event.cardUid)
+            hand = center(area.bounds);
     auto fly = [&](Vec2 a, Vec2 b) {
         sound = "paper";
         duration = .18f;
@@ -83,35 +86,36 @@ void Playback::begin(const BattleEvent& event) {
     };
     switch (event.type) {
     case Type::DeckShuffled:
-        sound = "paper";
+        fly({1230, 47}, {49, 47});
         title = "重新洗牌 · " + amount + " 张";
         break;
-    case Type::RelicTriggered:
-        title = out.style.tr("relic." + to_string(event.payload), "遗物触发");
-        sound = "guard";
-        break;
-    case Type::EnergyGain:
-        title = "能量 " + string(event.amount > 0 ? "+" : "") + amount;
-        color = aqua;
+    case Type::BlockCleared:
+        title = "格挡清零";
+        color = muted;
         break;
     case Type::CardDrawn:
-        fly({86, 78}, hand);
+        fly({49, 47}, hand);
         break;
     case Type::CardPlayed:
         fly(hand, {640, 378});
         break;
     case Type::CardDiscarded:
-        fly(hand, {1113, 78});
+        fly(hand, {1230, 47});
         break;
     case Type::CardExhausted:
-        fly(hand, {1212, 78});
+        fly(hand, {1142, 47});
         break;
     case Type::PotionUsed:
-        title = "使用药水";
+        title = out.style.tr("potion." + to_string(event.payload), "使用药水");
+        for (const auto& area : board.potions)
+            if (event.slot >= 0 && area.id == static_cast<unsigned>(event.slot))
+                point = center(area.bounds) - Vec2(0, 90);
         art(out.effects, out.style.potion(event.payload), box(point.x, point.y, 70, 70));
         break;
     case Type::Damage:
         title = "−" + amount;
+        if (event.blocked > 0)
+            title += "  抵挡 " + to_string(event.blocked);
         color = coral;
         sound = "hit";
         duration = .38f;
@@ -126,10 +130,7 @@ void Playback::begin(const BattleEvent& event) {
         color = aqua;
         break;
     case Type::StatusApplied:
-        title = out.style.tr("status." + to_string(event.payload), event.payload == 1   ? "易伤"
-                                                                   : event.payload == 2 ? "虚弱"
-                                                                                        : "状态") +
-                " " + amount;
+        title = out.style.tr("status." + to_string(event.payload), "状态") + " " + amount;
         break;
     case Type::Death:
         title = "倒地";

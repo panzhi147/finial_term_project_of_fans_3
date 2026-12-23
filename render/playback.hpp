@@ -13,7 +13,7 @@ class Playback final {
     // true 为正在演出，false 为最新视图已显示。由宿主转发给 B-I、R-L。
     std::function<void(bool)> onPlaying;
     float speed = 1.f, volume = .55f;
-    // Match::sync 已经取走服务事件，使用此入口传递快照及 takeEvents() 的结果。
+    // 若宿主已取走事件，使用此入口传递同一批次的快照和事件。
     void tick(const battle::BattleView& view, const std::vector<battle::BattleEvent>& batch, float dt,
               bool skip = false);
     bool playing() const { return !events.empty(); }

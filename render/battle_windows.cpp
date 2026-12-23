@@ -180,15 +180,15 @@ void BattleRenderer::drawRewards() {
             break;
         case RewardKind::Card:
             key = style.cardArt(item.defId);
-            fallback = "卡牌";
+            fallback = style.cardNames.count(item.defId) ? style.cardNames.at(item.defId) : "卡牌";
             break;
         case RewardKind::Potion:
             key = style.potion(item.defId);
-            fallback = "药水";
+            fallback = style.tr("potion." + std::to_string(item.defId), "药水");
             break;
         case RewardKind::Relic:
             key = style.relic(item.defId);
-            fallback = "遗物";
+            fallback = style.tr("relic." + std::to_string(item.defId), "遗物");
             break;
         }
         float x = r.getMidX(), y = r.getMidY(), h = r.size.height;
@@ -206,38 +206,55 @@ void BattleRenderer::drawRewards() {
 }
 void BattleRenderer::showChoicePrompt(const ChoicePrompt& data) {
     prompt = data;
-    highlights.clear();
+    highlights.reset();
     window = Window::Choice;
     redrawWindow();
 }
 void BattleRenderer::hideChoicePrompt() {
     resumeChoice = false;
     prompt = {};
-    highlights.clear();
+    highlights.reset();
     closeWindow(Window::Choice);
 }
 void BattleRenderer::setChoiceHighlights(Uid request, const std::vector<Id>& ids) {
     if (window != Window::Choice || prompt.requestId != request)
         return;
-    highlights = ids;
+    highlights.emplace();
+    for (const auto& option : prompt.options)
+        if (std::find(ids.begin(), ids.end(), option.id) != ids.end())
+            highlights->push_back(option.id);
     redrawWindow();
 }
 void BattleRenderer::drawChoice() {
     caption(modal, style.tr(prompt.promptKey), box(640, 594, 935, 63), 33, gold);
-    caption(modal, "选择 " + to_string(prompt.minPick) + " 至 " + to_string(prompt.maxPick) + " 项",
-            box(640, 536, 825, 39), 20, muted);
+    // 数量由本次请求决定，同名牌的不同实例可能要求不同。
+    string range = prompt.minPick == prompt.maxPick
+                       ? "请选择 " + to_string(prompt.minPick) + " 张"
+                       : "可选 " + to_string(prompt.minPick) + " 至 " + to_string(prompt.maxPick) + " 张";
+    if (highlights)
+        range += "     已选 " + to_string(highlights->size()) + " 张";
+    caption(modal, range, box(640, 536, 825, 39), 20, muted);
     for (size_t i = 0; i < prompt.options.size(); ++i) {
         auto& opt = prompt.options[i];
         auto name = "ChoiceOption_" + to_string(opt.id);
         auto r = cell(i, prompt.options.size(), 491, 300, 3);
         r = box(r.getMidX(), r.getMidY(), std::min(410.f, r.size.width), std::min(76.f, r.size.height));
         modalButtons[name] = r;
-        button(modal, name, r, style.tr(opt.labelKey),
-               std::find(highlights.begin(), highlights.end(), opt.id) != highlights.end());
+        const bool picked = highlights &&
+            std::find(highlights->begin(), highlights->end(), opt.id) != highlights->end();
+        button(modal, name, r, style.tr(opt.labelKey), picked);
     }
-    modalButtons["ChoiceConfirmButton"] = box(765, 128, 210, 54);
-    modalButtons["ChoiceCancelButton"] = box(515, 128, 210, 54);
-    button(modal, "ChoiceConfirmButton", modalButtons.at("ChoiceConfirmButton"), "确认", true);
-    button(modal, "ChoiceCancelButton", modalButtons.at("ChoiceCancelButton"), "取消");
+    // 未同步已选项的旧交互层仍可提交，由战斗服务检查选择数量。
+    const bool valid = !highlights || (int(highlights->size()) >= prompt.minPick &&
+                                      int(highlights->size()) <= prompt.maxPick);
+    const auto confirm = box(prompt.minPick == 0 ? 765.f : 640.f, 128, 210, 54);
+    if (valid)
+        modalButtons["ChoiceConfirmButton"] = confirm;
+    button(modal, "ChoiceConfirmButton", confirm, "确认", true, valid);
+    if (prompt.minPick == 0) {
+        auto skip = box(515, 128, 210, 54);
+        modalButtons["ChoiceCancelButton"] = skip;
+        button(modal, "ChoiceCancelButton", skip, "跳过");
+    }
 }
 } // namespace spire::render

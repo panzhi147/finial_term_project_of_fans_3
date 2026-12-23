@@ -1,13 +1,18 @@
 #pragma once
 #include "widgets.hpp"
-#include "battle/content/battle_content_api.hpp"
+#include "spire/battle/battle_service_api.hpp"
 #include <map>
+#include <optional>
 
 namespace spire::render {
 
 // 路径相对 Resources/images，不带扩展名。由宿主提供 BattleView 之外的显示信息。
+string cardText(string text, const battle::BattleCardView* view = nullptr);
 struct Appearance {
-    const battle::content::IContentCatalog* catalog = nullptr;
+    // 单局信息由宿主提供，未知数值不显示。
+    std::optional<int> goldCount, floor, deckSize;
+    std::map<battle::EnemyDefId, string> enemyNames;
+    std::map<battle::CardId, string> cardNames;
     std::map<string, string> text, images;
     std::map<battle::EntityId, string> heroes, names;
     std::map<battle::CardId, string> artById, description, upgradedDescription;
@@ -22,8 +27,14 @@ struct Appearance {
 struct Area {
     std::uint32_t id;
     Rect bounds;
+    float angle = 0;
+};
+struct Hint {
+    Rect bounds;
+    string title, detail;
 };
 struct Board {
+    std::vector<Hint> hints;
     std::map<battle::EntityId, Rect> units;
     std::map<battle::EntityId, Node*> figures;
     std::vector<Area> cards, potions;
