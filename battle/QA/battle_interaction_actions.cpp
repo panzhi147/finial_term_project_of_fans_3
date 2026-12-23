@@ -15,7 +15,7 @@ void BattleInteractionLayer::Impl::onCardPressed(EntityId actor,
     dragKind_ = ActionKind::PlayCard;
     const IntentResult r = canPickCard(actor, cardUid);
     if (!r.accepted) {
-        handleReject(r.reason);
+        handleReject(r.reason, dragKind_);
         return;
     }
 
@@ -27,7 +27,7 @@ void BattleInteractionLayer::Impl::onCardPressed(EntityId actor,
         }
     }
 
-    handleReject(RejectReason::ForbiddenByRule);
+    handleReject(RejectReason::ForbiddenByRule, dragKind_);
 }
 
 void BattleInteractionLayer::Impl::onPotionPressed(EntityId actor,
@@ -37,7 +37,7 @@ void BattleInteractionLayer::Impl::onPotionPressed(EntityId actor,
     dragKind_ = ActionKind::UsePotion;
     const IntentResult r = canPickPotion(actor, slot);
     if (!r.accepted) {
-        handleReject(r.reason);
+        handleReject(r.reason, dragKind_);
         return;
     }
 
@@ -49,7 +49,7 @@ void BattleInteractionLayer::Impl::onPotionPressed(EntityId actor,
         }
     }
 
-    handleReject(RejectReason::ForbiddenByRule);
+    handleReject(RejectReason::ForbiddenByRule, dragKind_);
 }
 
 void BattleInteractionLayer::Impl::onEndTurnClicked(EntityId actor) {
@@ -61,24 +61,19 @@ void BattleInteractionLayer::Impl::onEndTurnClicked(EntityId actor) {
 }
 
 void BattleInteractionLayer::Impl::onDeckToggleClicked() {
-    if (!deckOpen_) {
-        std::vector<BattleCardView> cards;
-        if (deckData_) cards = deckData_->getDeckCards();
-
-        if (feedback_) feedback_->openDeck(cards);
-        deckOpen_ = true;
-        deckScrollActive_ = false;
-        lastDeckScrollY_ = 0.0f;
-        inputState_ = InputState::DeckOpen;
-        if (events_) events_->onDeckToggled(true);
-    } else {
-        if (feedback_) feedback_->closeDeck();
-        deckOpen_ = false;
-        deckScrollActive_ = false;
-        lastDeckScrollY_ = 0.0f;
-        inputState_ = InputState::Idle;
-        if (events_) events_->onDeckToggled(false);
+    if (deckOpen_) {
+        closeDeck();
+        return;
     }
+    const auto version = generation_;
+    const auto cards = deckData_ ? deckData_->getDeckCards() : std::vector<BattleCardView>{};
+    if (version != generation_) return;
+    deckOpen_ = true;
+    deckScrollActive_ = false;
+    lastDeckScrollY_ = 0.0f;
+    inputState_ = InputState::DeckOpen;
+    if (feedback_) feedback_->openDeck(cards);
+    if (version == generation_ && events_) events_->onDeckToggled(true);
 }
 
 void BattleInteractionLayer::Impl::onChoiceConfirm() {
@@ -113,32 +108,24 @@ void BattleInteractionLayer::Impl::onChoiceOptionClicked(EntityId optionId) {
     auto it = std::find(choicePicks_.begin(), choicePicks_.end(), optionId);
     if (it != choicePicks_.end()) {
         choicePicks_.erase(it);
-        return;
-    }
-    if (choicePrompt_.maxPick <= 0) return;
-
-    if (static_cast<std::int32_t>(choicePicks_.size()) <
-        choicePrompt_.maxPick) {
+    } else if (static_cast<std::int32_t>(choicePicks_.size()) < choicePrompt_.maxPick) {
         choicePicks_.push_back(optionId);
     } else if (choicePrompt_.maxPick == 1) {
         choicePicks_.assign(1, optionId);
+    } else {
+        return;
     }
+    const auto snapshot = choicePicks_;
+    if (feedback_) feedback_->setChoiceSelection(snapshot);
 }
 
 void BattleInteractionLayer::Impl::onAbandonClicked() {
-    if (hasActiveDrag()) cancelDrag();
-    closeTransientWindows();
-    if (selectedActor_ != kNoEntity) {
-        selectedActor_ = kNoEntity;
-        if (feedback_) feedback_->setSelectedActor(kNoEntity);
-        if (events_) events_->onActorSelected(kNoEntity);
-    }
-    clearActorHover();
-    inputEnabled_ = false;
-    inputState_ = InputState::Idle;
-    if (events_) events_->onBattleExitRequested();
-    if (session_) session_->requestAbandonBattle();
+    const auto version = generation_;
+    clearSessionUi();
+    if (version != generation_) return;
     service_ = nullptr;
+    if (events_) events_->onBattleExitRequested();
+    if (version == generation_ && session_) session_->requestAbandonBattle();
 }
 
 void BattleInteractionLayer::Impl::onPauseClicked() {
@@ -178,8 +165,9 @@ void BattleInteractionLayer::Impl::updateDrag(
     }
 
     if (feedback_) {
+        const auto version = generation_;
         feedback_->moveDrag(worldPos, hoverTarget, legal);
-        feedback_->setDragPreview(preview);
+        if (version == generation_ && hasActiveDrag()) feedback_->setDragPreview(preview);
     }
 }
 
@@ -189,159 +177,94 @@ void BattleInteractionLayer::Impl::finishDrag(EntityId target) {
         return;
     }
 
-    if (!dragNeedsTarget_) target = kNoEntity;
-
-    const EntityId actor =
-        dragActor_ != kNoEntity ? dragActor_ : selectedActor_;
-    const IntentRequest req{dragKind_, actor, dragItemUid_, target};
-    const IntentResult checkResult = canSubmit(req);
-    if (!checkResult.accepted) {
-        handleReject(checkResult.reason);
-        cancelDrag();
-        return;
-    }
-
-    const IntentResult submitResult = service_->submit(req);
-    if (!submitResult.accepted) {
-        const ActionKind rejectedKind = dragKind_;
-        const EntityId displayed = selectedActor_;
-        resetInteractionState();
-        selectedActor_ = actor;
-        refreshInputEnabled();
-        if (service_->status() != ServiceStatus::Finished) {
-            if (selectedActor_ == actor) {
-                if (selectedActor_ != displayed) {
-                    if (feedback_) feedback_->setSelectedActor(selectedActor_);
-                    if (events_) events_->onActorSelected(selectedActor_);
-                }
-            } else if (selectedActor_ != displayed) {
-                if (events_) events_->onActorSelected(selectedActor_);
-            }
-        } else {
-            selectedActor_ = displayed;
-        }
-        dragKind_ = rejectedKind;
-        handleReject(submitResult.reason);
-        dragKind_ = ActionKind::EndTurn;
-        return;
-    }
-
-    const EntityId displayed = selectedActor_;
-    resetInteractionState();
-    selectedActor_ = actor;
-    refreshInputEnabled();
-    if (service_->status() == ServiceStatus::Finished) {
-        selectedActor_ = displayed;
-    } else if (selectedActor_ == actor) {
-        if (selectedActor_ != displayed) {
-            if (feedback_) feedback_->setSelectedActor(selectedActor_);
-            if (events_) events_->onActorSelected(selectedActor_);
-        }
-    } else if (selectedActor_ != displayed) {
-        if (events_) events_->onActorSelected(selectedActor_);
-    }
-    handlePostSubmitStatus();
+    validateAndSubmitIntent({dragKind_, dragActor_, dragItemUid_,
+                             dragNeedsTarget_ ? target : kNoEntity});
 }
 
 void BattleInteractionLayer::Impl::cancelDrag() {
-    if (feedback_) {
-        feedback_->endDrag();
-        feedback_->setDragPreview(std::nullopt);
-    }
-
+    if (!hasActiveDrag()) return;
     dragItemUid_ = 0;
     dragKind_ = ActionKind::EndTurn;
     dragActor_ = kNoEntity;
-    dragNeedsTarget_ = false;
+    dragNeedsTarget_ = pointerDown_ = dragging_ = false;
     legalTargets_.clear();
-    pointerDown_ = false;
-    dragging_ = false;
-    if (inputState_ == InputState::CardSelected ||
-        inputState_ == InputState::Dragging) {
-        inputState_ = InputState::Idle;
+    inputState_ = InputState::Idle;
+    const auto version = generation_;
+    if (feedback_) feedback_->setDragPreview(std::nullopt);
+    if (version == generation_ && feedback_) feedback_->endDrag();
+}
+
+namespace {
+bool samePrompt(const ChoicePrompt& a, const ChoicePrompt& b) {
+    return a.requestId == b.requestId && a.actor == b.actor &&
+           a.minPick == b.minPick && a.maxPick == b.maxPick &&
+           a.promptKey == b.promptKey &&
+           std::equal(a.options.begin(), a.options.end(), b.options.begin(), b.options.end(),
+                      [](const ChoiceOption& x, const ChoiceOption& y) {
+                          return x.id == y.id && x.labelKey == y.labelKey;
+                      });
+}
+
+bool validPicks(const ChoicePrompt& prompt, const std::vector<EntityId>& picks) {
+    const auto count = static_cast<std::int64_t>(picks.size());
+    if (count < prompt.minPick || count > prompt.maxPick) return false;
+    for (auto it = picks.begin(); it != picks.end(); ++it) {
+        if (std::find(picks.begin(), it, *it) != it ||
+            std::none_of(prompt.options.begin(), prompt.options.end(),
+                         [id = *it](const ChoiceOption& opt) { return opt.id == id; })) {
+            return false;
+        }
     }
+    return true;
+}
+}  // namespace
+
+void BattleInteractionLayer::Impl::closeChoice() {
+    if (!choiceOpen_) return;
+    choiceOpen_ = false;
+    choicePrompt_ = {};
+    choicePicks_.clear();
+    inputState_ = InputState::Idle;
+    const auto version = generation_;
+    if (feedback_) feedback_->setChoiceSelection({});
+    if (version == generation_ && feedback_) feedback_->hideChoicePrompt();
 }
 
 void BattleInteractionLayer::Impl::showPendingChoice() {
+    const auto version = generation_;
     if (hasActiveDrag()) cancelDrag();
-    if (service_ == nullptr ||
-        service_->status() != ServiceStatus::AwaitChoice) {
-        if (choiceOpen_) {
-            choiceOpen_ = false;
-            choicePrompt_ = ChoicePrompt{};
-            choicePicks_.clear();
-            if (feedback_) feedback_->hideChoicePrompt();
-        }
-        inputState_ = InputState::Idle;
-        inputEnabled_ = false;
-        return;
-    }
-
-    const auto prompt = service_->pendingChoice();
-    if (!prompt.has_value()) {
-        if (choiceOpen_) {
-            choiceOpen_ = false;
-            choicePrompt_ = ChoicePrompt{};
-            choicePicks_.clear();
-            if (feedback_) feedback_->hideChoicePrompt();
-        }
-        inputState_ = InputState::Idle;
-        inputEnabled_ = false;
-        return;
-    }
-
+    if (version != generation_) return;
+    inputEnabled_ = false;
+    const auto prompt = service_ && service_->status() == ServiceStatus::AwaitChoice
+        ? service_->pendingChoice() : std::nullopt;
+    if (prompt && choiceOpen_ && samePrompt(choicePrompt_, *prompt)) return;
+    closeChoice();
+    if (!prompt || version != generation_) return;
     choicePrompt_ = *prompt;
     choicePicks_.clear();
     choiceOpen_ = true;
     inputState_ = InputState::Choosing;
-    inputEnabled_ = false;
-
-    if (feedback_) feedback_->showChoicePrompt(choicePrompt_);
-    if (events_) events_->onChoicePromptShown(choicePrompt_);
+    if (feedback_) feedback_->showChoicePrompt(*prompt);
+    if (version != generation_) return;
+    if (feedback_) feedback_->setChoiceSelection({});
+    if (version == generation_ && events_) events_->onChoicePromptShown(*prompt);
 }
 
 void BattleInteractionLayer::Impl::commitChoice(
-    std::uint32_t requestId, EntityId actor,
-    const std::vector<EntityId>& picks) {
-    if (service_ == nullptr) return;
-
-    const IntentResult r = service_->submitChoice(requestId, actor, picks);
-    if (!r.accepted) {
-        handleReject(r.reason);
-        if (r.reason == RejectReason::ChoiceMismatch) {
-            choiceOpen_ = false;
-            choicePrompt_ = ChoicePrompt{};
-            choicePicks_.clear();
-            if (feedback_) feedback_->hideChoicePrompt();
-            showPendingChoice();
-            if (!choiceOpen_) {
-                inputState_ = InputState::Idle;
-                refreshInputEnabled();
-                syncFromService();
-            }
-            return;
-        }
-        if (service_ != nullptr &&
-            service_->status() != ServiceStatus::AwaitChoice) {
-            choiceOpen_ = false;
-            choicePrompt_ = ChoicePrompt{};
-            choicePicks_.clear();
-            if (feedback_) feedback_->hideChoicePrompt();
-            inputState_ = InputState::Idle;
-            refreshInputEnabled();
-            syncFromService();
-        }
-        return;
+    std::uint32_t requestId, EntityId actor, const std::vector<EntityId>& picks) {
+    if (!service_ || !choiceOpen_) return;
+    const auto version = generation_;
+    const auto prompt = service_->pendingChoice();
+    IntentResult result{false, RejectReason::ChoiceMismatch};
+    if (prompt && prompt->requestId == requestId && prompt->actor == actor &&
+        samePrompt(*prompt, choicePrompt_) && validPicks(*prompt, picks)) {
+        result = service_->submitChoice(requestId, actor, picks);
     }
-
-    choiceOpen_ = false;
-    choicePrompt_ = ChoicePrompt{};
-    choicePicks_.clear();
-    if (feedback_) feedback_->hideChoicePrompt();
-
-    inputState_ = InputState::Idle;
-    refreshInputEnabled();
-    handlePostSubmitStatus();
+    if (!result.accepted) handleReject(result.reason);
+    if (version != generation_) return;
+    if (result.accepted || result.reason == RejectReason::ChoiceMismatch ||
+        service_->status() != ServiceStatus::AwaitChoice) closeChoice();
+    if (version == generation_) handlePostSubmitStatus();
 }
 
 void BattleInteractionLayer::Impl::showRewardWindow() {
@@ -349,31 +272,36 @@ void BattleInteractionLayer::Impl::showRewardWindow() {
     if (!battleFinishedNotified_ || !battleVictory_) return;
     if (rewardOpen_) return;
 
-    std::vector<RewardView> rewards = rewardHandler_->getPendingRewards();
+    const auto version = generation_;
+    const auto rewards = rewardHandler_->getPendingRewards();
+    if (version != generation_) return;
     if (rewards.empty()) return;
 
-    rewards_ = std::move(rewards);
+    rewards_ = rewards;
     rewardOpen_ = true;
     hoveredRewardId_ = 0;
     inputState_ = InputState::RewardOpen;
     inputEnabled_ = false;
 
-    if (feedback_) feedback_->showRewardWindow(rewards_);
-    if (events_) events_->onRewardWindowShown();
+    if (feedback_) feedback_->showRewardWindow(rewards);
+    if (version == generation_ && events_) events_->onRewardWindowShown();
 }
 
 void BattleInteractionLayer::Impl::closeRewardWindow() {
     if (!rewardOpen_) return;
 
+    const auto version = generation_;
     rewardOpen_ = false;
     if (hoveredRewardId_ != 0 && feedback_) {
         feedback_->setHoveredReward(0);
     }
+    if (version != generation_) return;
     rewards_.clear();
     hoveredRewardId_ = 0;
 
     if (feedback_) feedback_->hideRewardWindow();
 
+    if (version != generation_) return;
     inputState_ = battleFinishedNotified_ ? InputState::Finished
                                           : InputState::Idle;
     refreshInputEnabled();
@@ -393,43 +321,48 @@ void BattleInteractionLayer::Impl::updateRewardHover(
 
 void BattleInteractionLayer::Impl::onRewardClicked(std::uint32_t rewardId) {
     if (!rewardOpen_ || rewardHandler_ == nullptr) return;
+    const auto version = generation_;
 
     const RewardResult check = rewardHandler_->checkReward(rewardId);
+    if (version != generation_) return;
     if (!check.accepted) {
         if (feedback_) feedback_->showRewardReject(check.reason);
-        if (check.reason == RewardRejectReason::RewardExpired) {
+        if (version == generation_ && check.reason == RewardRejectReason::RewardExpired) {
             closeRewardWindow();
         }
         return;
     }
 
     const RewardResult r = rewardHandler_->selectReward(rewardId);
+    if (version != generation_) return;
     if (!r.accepted) {
         if (feedback_) feedback_->showRewardReject(r.reason);
-        if (r.reason == RewardRejectReason::RewardExpired) {
+        if (version == generation_ && r.reason == RewardRejectReason::RewardExpired) {
             closeRewardWindow();
         }
         return;
     }
 
     closeRewardWindow();
-    if (events_) events_->onRewardSelected(rewardId);
+    if (version == generation_ && events_) events_->onRewardSelected(rewardId);
 }
 
 void BattleInteractionLayer::Impl::onRewardSkipClicked() {
     if (!rewardOpen_ || rewardHandler_ == nullptr) return;
+    const auto version = generation_;
 
     const RewardResult r = rewardHandler_->skipReward();
+    if (version != generation_) return;
     if (!r.accepted) {
         if (feedback_) feedback_->showRewardReject(r.reason);
-        if (r.reason == RewardRejectReason::RewardExpired) {
+        if (version == generation_ && r.reason == RewardRejectReason::RewardExpired) {
             closeRewardWindow();
         }
         return;
     }
 
     closeRewardWindow();
-    if (events_) events_->onRewardSkipped();
+    if (version == generation_ && events_) events_->onRewardSkipped();
 }
 
 }  // namespace spire::battle::ui

@@ -222,11 +222,11 @@ public:
 
     /// 注册鼠标与触摸监听。
     /// @param owner 挂载节点，非拥有；用于场景图优先级注册。
-    /// @note 应在交互层 onEnter() 调用；重复 attach 应先 detach。
+    /// @note 应在交互层 onEnter 调用；重复 attach 应先 detach。
     void attach(cocos2d::Node* owner);
 
     /// 注销鼠标与触摸监听。
-    /// @note 应在交互层 onExit() 调用；不销毁 handler。
+    /// @note 应在交互层 onExit 调用；不销毁 handler。
     void detach();
 
     /// 是否允许鼠标输入。
@@ -266,6 +266,7 @@ private:
     IBattleInputHandler* handler_{nullptr};                  ///< 事件处理器，非拥有。
     cocos2d::EventListenerMouse* mouseListener_{nullptr};    ///< 鼠标监听器。
     cocos2d::EventListenerTouchOneByOne* touchListener_{nullptr}; ///< 触摸监听器。
+    cocos2d::EventDispatcher* dispatcher_{nullptr};          ///< 注册监听时使用的分发器，非拥有。
     int activeTouchId_{-1};                                  ///< 当前活动手指 id，-1 表示无。
     bool mouseEnabled_{true};                                ///< 是否启用鼠标输入。
     bool touchEnabled_{true};                                ///< 是否启用触摸输入。
@@ -278,10 +279,10 @@ private:
 
 | 函数/状态 | 约束 |
 | --- | --- |
-| `attach(owner)` | `handler_ == nullptr`、`owner == nullptr` 或监听器已存在时直接返回；否则创建 `EventListenerMouse` 与 `EventListenerTouchOneByOne`，触摸监听设置 `setSwallowed(true)`，使用 `addEventListenerWithSceneGraphPriority(listener, owner)` 注册 |
-| `detach()` | 若鼠标/触摸监听器非空，调用 `EventDispatcher::removeEventListener()` 后置空；最后将 `activeTouchId_` 重置为 `-1` |
+| `attach(owner)` | `handler_ == nullptr`、`owner == nullptr` 或监听器已存在时直接返回；取 `dispatcher_ = owner->getEventDispatcher()`，为空时直接返回；否则创建 `EventListenerMouse` 与 `EventListenerTouchOneByOne`，触摸监听设置 `setSwallowed(true)`，通过 `dispatcher_->addEventListenerWithSceneGraphPriority(listener, owner)` 注册 |
+| `detach()` | 优先使用已保存的 `dispatcher_`；若为空则尝试 `Director::getInstance()->getEventDispatcher()`；分发器非空时移除鼠标/触摸监听器，随后将 `mouseListener_`、`touchListener_`、`dispatcher_` 置空，并将 `activeTouchId_` 重置为 `-1` |
 | `setMouseEnabled(enabled)` | 仅更新 `mouseEnabled_`；鼠标事件回调首先检查该标志 |
-| `setTouchEnabled(enabled)` | 仅更新 `touchEnabled_`；不补发进行中触摸的 `onPointerUp/onPointerCancel` |
+| `setTouchEnabled(enabled)` | 仅更新 `touchEnabled_`；不主动补发进行中触摸的 `onPointerUp/onPointerCancel`；之后 `handleTouchEnded` 在禁用时不发 `onPointerUp`，`handleTouchCancelled` 不检查该标志仍会发 `onPointerCancel` |
 | `handleMouseDown` | 仅处理 `EventMouse::MouseButton::BUTTON_LEFT`；转换为 `onPointerDown(world, Mouse)` |
 | `handleMouseMove` | 转换为 `onPointerMove(world, Mouse)`；不要求鼠标按下 |
 | `handleMouseUp` | 仅处理左键；转换为 `onPointerUp(world, Mouse)` |
@@ -289,7 +290,7 @@ private:
 | `handleTouchBegan` | 禁用触摸或 `handler_ == nullptr` 时返回 `false`；`activeTouchId_ != -1` 时返回 `true` 吞噬第二根手指但不产生事件；否则记录 `activeTouchId_ = touch->getID()`，调用 `onPointerDown(world, Touch)`，返回 `true` |
 | `handleTouchMoved` | 禁用触摸或 `handler_ == nullptr` 时返回；仅处理 `touch->getID() == activeTouchId_`；调用 `onPointerMove(world, Touch)` |
 | `handleTouchEnded` | `handler_ == nullptr` 或 id 不匹配时返回；先清空 `activeTouchId_ = -1`，再判断 `touchEnabled_`；启用时调用 `onPointerUp(world, Touch)` |
-| `handleTouchCancelled` | `handler_ == nullptr` 或 id 不匹配时返回；清空 `activeTouchId_ = -1`；调用 `onPointerCancel(Touch)` |
+| `handleTouchCancelled` | `handler_ == nullptr` 或 id 不匹配时返回；清空 `activeTouchId_ = -1`；调用 `onPointerCancel(Touch)`；不检查 `touchEnabled_` |
 | `Impl` 析构 | 确保 `inputPerception_->detach()`，避免未走 `onExit()` 时残留监听 |
 
 ### 3.3 鼠标与触摸映射规则
@@ -299,7 +300,7 @@ private:
 | 点击/选择 | 左键按下+抬起，位移 ≤ 阈值 | 单指按下+抬起，位移 ≤ 阈值 | `onPointerDown` → `onPointerUp` |
 | 拖动/出牌 | 左键按下+移动 > 阈值+抬起 | 单指按下+滑动 > 阈值+抬起 | `onPointerDown` → `onPointerMove` → `onPointerUp` |
 | 鼠标停留角色 | 未按键移动 | 无 hover；点按角色显示状态/动作 | `onPointerMove(Mouse)` / 点按角色 |
-| 牌组滚动 | 滚轮 | 牌组窗口内单指上下滑动 | `onWheel` / `onPointerMove` 触发 `scrollDeck` |
+| 牌组滚动 | 滚轮，或左键在滚动区按下拖动 | 牌组窗口内单指上下滑动 | `onWheel` / `onPointerMove` 触发 `scrollDeck` |
 | 取消 | 无 | `onTouchCancelled` | `onPointerCancel` |
 | 右键/中键/多指 | 忽略 | 忽略第二根手指 | 不产生事件 |
 
@@ -544,7 +545,7 @@ enum class InputState : std::uint8_t {
 | `BattleService::submit` / `submitChoice` | 拒绝时状态不变；`submit` 拒绝不消耗能量/物品，也不清空已排队事件 | `battle-layer-api.md` 第 2 节、`battle-layer-behavior-guide.md` 第 1.2 节 |
 | `ContentLoader::loadFromDirectory(...)` | 任一核心文件缺失或解析失败返回 `false`，`error` 说明原因，原有目录与角色预设保留 | `battle-content.md` 第 1 节 |
 | `ContentRegistry::cardId/enemyId/relicId/potionId(slug)` | 未知字符串 ID 返回 `0` | `battle-layer-api.md` 第 7 节 |
-| `ContentRegistry::card/relic/potion/status/enemy/move/encounter(id)` | 找不到对应编号时抛出 `std::invalid_argument` | `battle-layer-api.md` 第 7 节 |
+| `ContentRegistry::card/relic/potion/status/enemy/move/encounter(id)` | 找不到对应编号时抛出 `std::invalid_argument`（注意：`battle_layer_api.hpp` 注释可能仍写“触发断言”，以实现和 `battle-layer-api.md` 第 7 节为准） | `battle-layer-api.md` 第 7 节 |
 | `ContentRegistry::findEvent(id)` | 找不到返回空指针 | `battle-layer-api.md` 第 7 节 |
 
 > 说明：交互层内部依赖指针（`feedback_`、`layout_`、`deckData_`、`session_`、`rewardHandler_`、`mapLayout_`、`mapHandler_`、`events_`、`gameFlow_` 等）为空时的退化行为，integration 文档没有统一规定，因此本节不写入这些未明确约定的行为。
@@ -698,10 +699,23 @@ public:
     /// 显示选择请求弹窗。
     /// @param prompt 当前选择请求副本。
     /// @note 交互层负责提交选择答案；渲染层负责展示弹窗与候选高亮。
+    ///       弹窗创建时所有候选默认未选中；交互层随后会调用 setChoiceSelection({})。
     virtual void showChoicePrompt(const ChoicePrompt& prompt) = 0;
 
+    /// 更新选择弹窗中已选候选项集合。
+    /// @param selectedOptionIds 当前已选候选的 ChoiceOption::id 列表，
+    ///        对应交互层 choicePicks_ 的副本；没有已选项时传空数组。
+    /// @note 渲染层据此更新 ChoiceOption_<id> 子节点的选中高亮；
+    ///       必须按 ChoiceOption::id 匹配节点名，不能按选项下标匹配。
+    ///       交互层在 showPendingChoice() 打开/刷新弹窗后、
+    ///       onChoiceOptionClicked() 改变 choicePicks_ 后调用；
+    ///       关闭/隐藏选择弹窗时传空数组清空选中态。
+    ///       本回调只同步表现，不得修改交互层或战斗状态。
+    virtual void setChoiceSelection(
+        const std::vector<EntityId>& selectedOptionIds) = 0;
+
     /// 隐藏选择请求弹窗。
-    /// @note 提交选择或战斗结束后调用。
+    /// @note 提交选择或战斗结束后调用；渲染层应销毁/隐藏选择节点并清空选中态。
     virtual void hideChoicePrompt() = 0;
 };
 
@@ -712,7 +726,10 @@ public:
 
 - `setDragPreview()` 收到 `std::nullopt` 时隐藏或清除当前预览；
 - `setDragPreview()` 的预览值不能用于修改实际生命、格挡、能量或手牌；
-- 当前交互层头文件需同步加入 `setDragPreview()` 声明，渲染层实现需同步补齐；
+- 当前交互层公共头已包含 `setDragPreview()` 声明，渲染层实现需同步补齐；
+- `setChoiceSelection()` 必须与 `showChoicePrompt()` 配合使用：渲染层先按 `prompt.options` 创建/更新 `ChoiceOption_<id>` 节点并默认全部未选中，再按 `selectedOptionIds` 的成员关系设置选中高亮；
+- `setChoiceSelection({})` 必须清除全部候选项高亮；`selectedOptionIds` 为空数组、乱序或包含重复 id 时渲染层都应能安全处理；
+- `hideChoicePrompt()` 应同时清理选择节点和选中态，作为 `setChoiceSelection({})` 之外的兜底；
 - 其他接口方法保持原注释与语义不变。
 
 ### 5.4 战斗层/单局层需要实现：`IDeckViewData`
@@ -1012,7 +1029,7 @@ public:
 | --- | --- | --- |
 | 战斗层（B-L） | 不直接调用交互层 | 交互层调用 `BattleService` 的 `status/view/options/pile/check*/previewCard/submit/pendingChoice/submitChoice` |
 | 单局层（R-L/R-I） | `bind()` 注入 `BattleService`、`IDeckViewData`、`IBattleSessionFlow`、`IRewardSelectionHandler`；`setMode()`；退出时 `unbind()` | `IBattleSessionFlow::notifyBattleFinished/requestAbandonBattle`、`IRewardSelectionHandler::*`、`IDeckViewData::getDeckCards` |
-| 渲染层（B-R/R-R） | `bind()` 注入 `IBattleLayoutQuery`、`IBattleUiFeedback`；提供固定按钮/选择节点 | `IBattleLayoutQuery::hit*`、`IBattleUiFeedback::*`（含 `setDragPreview`） |
+| 渲染层（B-R/R-R） | `bind()` 注入 `IBattleLayoutQuery`、`IBattleUiFeedback`；提供固定按钮/选择节点 | `IBattleLayoutQuery::hit*`、`IBattleUiFeedback::*`（含 `setDragPreview`、`setChoiceSelection`） |
 | 全局层（G-L/G-I） | `bind()` 注入 `IInteractionEventSink`、可选 `IGameFlowHandler` | `IInteractionEventSink::*`、`IGameFlowHandler::onPauseRequested` |
 | 地图层 | `bind()` 注入 `IMapLayoutQuery`、`IMapSelectionHandler`；切换模式时 `setMode()` | `IMapLayoutQuery::hitMapNode`、`IMapSelectionHandler::onMapNodeClicked/onMapNodeHovered` |
 | 场景协调器 | 创建/`init()`/`bind()`/`setMode()`/`onEnter()`/`update()`/`onExit()`/`unbind()`/销毁 | 统一装配各层依赖并保证生命周期 |
@@ -1156,9 +1173,15 @@ public:
     void closeDeck() override {}
     void scrollDeck(float deltaY) override {}
     void showChoicePrompt(const ChoicePrompt& prompt) override {
-        // 显示选择弹窗
+        // 按 prompt.options 创建 ChoiceOption_<id>，默认全部未选中
     }
-    void hideChoicePrompt() override {}
+    void setChoiceSelection(
+        const std::vector<EntityId>& selectedOptionIds) override {
+        // 按 selectedOptionIds 的成员关系设置各 ChoiceOption_<id> 的选中高亮
+    }
+    void hideChoicePrompt() override {
+        // 隐藏/销毁选择弹窗节点并清空选中态
+    }
 
     // 渲染层自己的每帧逻辑；不由交互层调用
     void tick(BattleService& service, float dt) {
@@ -1176,6 +1199,7 @@ public:
 - 渲染层不直接调用 `submit()`/`submitChoice()`；输入由交互层处理。
 - `IBattleLayoutQuery` 只返回命中结果，不校验目标合法性；合法性由交互层调用 `BattleService` 判断。
 - `IBattleUiFeedback::setDragPreview()` 只显示预览，不能据此扣费、扣血或修改实际状态。
+- `IBattleUiFeedback::setChoiceSelection()` 只同步选择弹窗候选高亮，不能据此修改 `choicePicks_`、提交选择或修改战斗状态；渲染层按 `ChoiceOption::id` 匹配 `ChoiceOption_<id>`。
 - 固定按钮和选择弹窗节点名称遵循 `EndTurnButton`、`DeckButton`、`AbandonButton`、`PauseButton`、`RewardSkipButton`、`ChoiceConfirmButton`、`ChoiceCancelButton`、`ChoiceOption_<id>`。
 - 渲染层负责 `pollEvents()`，交互层禁止调用 `pollEvents()`。
 
@@ -1304,7 +1328,6 @@ void attachBattleScene(SceneContext& ctx) {
     // 2. 创建交互层节点并初始化
     auto* interaction = new BattleInteractionLayer();
     interaction->init();
-    ctx.scene->addChild(interaction);
 
     // 3. 注入非拥有依赖；生命周期由场景协调器保证
     interaction->bind(ctx.service.get(),
@@ -1320,6 +1343,9 @@ void attachBattleScene(SceneContext& ctx) {
 
     // 4. 进入战斗模式
     interaction->setMode(InteractionMode::Battle);
+
+    // 5. 最后加入场景；onEnter() 由引擎在加入场景后调用
+    ctx.scene->addChild(interaction);
 }
 
 void detachBattleScene(SceneContext& ctx) {
@@ -1343,6 +1369,8 @@ void detachBattleScene(SceneContext& ctx) {
 5. 节点加入场景后由引擎调用 `onEnter()` 注册输入监听；
 6. 退出时先 `unbind()`，再移除节点，最后销毁 `BattleService`；
 7. 所有 `BattleService` 调用与输入回调必须在同一逻辑/主线程。
+
+> 说明：`bind()` 内部也会调用 `inputPerception_->attach(owner_)`，`onEnter()` 也会调用 `attach()`；`attach()` 在监听器已存在时直接返回，因此若节点已提前加入场景，重复 `attach()` 不会重复注册。但推荐按上述顺序先 `bind()`/`setMode()` 再 `addChild()`，避免 `onEnter()` 先于依赖注入执行。
 
 ---
 
@@ -1611,7 +1639,7 @@ bool IsNodeHit(const cocos2d::Node* owner,
 | `setMode(mode)` | 切换地图/战斗模式 | `closeTransientWindows()`、`resetInteractionState()`、`refreshInputEnabled()`、`syncFromService()` | 地图模式不调用战斗 API |
 | `onEnter()` | 注册鼠标与触摸监听 | `Impl::attach()` | 统一为指针事件 |
 | `onExit()` | 注销监听、清理交互状态 | `Impl::detach()` | 不销毁 `BattleService` |
-| `update(dt)` | 每帧刷新输入可用性、同步稳定点、更新鼠标停留 | `refreshInputEnabled()`、`syncFromService()`、`fetchOptions()`、`feedback_->setHoveredActor()` | 仅在 Battle 模式且无弹窗/牌组/奖励窗口、`AwaitAction` 时刷新停留面板 |
+| `update(dt)` | 每帧刷新输入可用性、同步稳定点、更新鼠标停留 | `refreshInputEnabled()`、`syncFromService()`、`fetchOptions()`、`feedback_->setHoveredActor()` | 先调用 `refreshInputEnabled()` 与 `syncFromService()`（`service_ == nullptr` 时安全）；随后仅在 Battle 模式且无弹窗/牌组/奖励窗口、存在停留角色且 `status()==AwaitAction` 时刷新停留面板 |
 | `onPointerDown(world, source)` | 统一按下处理 | `handleMapPointerDown`、`handleModalPointerDown`、`handleDeckPointerDown`、`handlePendingSelectionPointerDown`、`handleBattleFirstPointerDown` | Map/奖励/选择/牌组优先拦截 |
 | `onPointerMove(world, source)` | 统一移动处理 | `updateDrag`、`updateMapHover`、`updateActorHover`、`updateRewardHover`、`updateDeckScrollByPointer` | 鼠标移动可触发 hover；触摸仅按下时触发 |
 | `onPointerUp(world, source)` | 统一抬起处理 | `finishDrag`、`cancelDrag` | 位移超过阈值才提交 |
@@ -1627,7 +1655,7 @@ bool IsNodeHit(const cocos2d::Node* owner,
 #### `onPointerDown()`
 
 1. 保存 `lastMouseWorld_ = world`；
-2. 若 `mode_ == Map`：调用 `handleMapPointerDown(world)` → `handleMapClick(world)`，返回（不要求 `service_` 非空）；
+2. 若 `mode_ == Map`：调用 `handleMapPointerDown(world)` → `handleMapClick(world)`，返回（不要求 `service_` 非空；即使 `mapLayout_/mapHandler_` 为空也会消费本次按下）；
 3. 若 `mode_ != Battle`，返回；
 4. 若 `rewardOpen_ || choiceOpen_`，调用 `handleModalPointerDown(world)`：
    - 战利品窗口：命中战利品项调用 `onRewardClicked()`；命中 `RewardSkipButton` 调用 `onRewardSkipClicked()`；
@@ -1726,12 +1754,12 @@ void BattleInteractionLayer::Impl::updateDeckScrollByPointer(const cocos2d::Vec2
 | --- | --- | --- | --- |
 | `onCardPressed(actor, uid)` | 按下卡牌，尝试拿起 | 先设 `dragKind_ = PlayCard`；`canPickCard()` → `service_->checkCard()`；`fetchOptions()`；`beginDrag()`；失败 `handleReject()` | 不校验目标；`beginDrag()` 记录 `dragActor_`、`dragNeedsTarget_` |
 | `onPotionPressed(actor, slot)` | 按下药水，尝试拿起 | 先设 `dragKind_ = UsePotion`；`canPickPotion()` → `service_->checkPotion()`；`beginDrag()`；失败 `handleReject()` | `slot` 是槽位下标，不是 `PotionId` |
-| `onEndTurnClicked(actor)` | 结束当前角色回合 | 先设 `dragKind_ = EndTurn`；`IntentRequest{EndTurn, actor, 0, kNoEntity}` → `validateAndSubmitIntent()` → `canSubmit()` → `commitIntent()` | 重复提交会返回 `ActorEndedTurn` |
-| `onDeckToggleClicked()` | 打开/关闭牌组/牌堆窗口 | `deckData_->getDeckCards()`；`feedback_->openDeck/closeDeck()`、`events_->onDeckToggled()` | 当前实现通过 `IDeckViewData` 适配器取列表；适配器内部可调用 `pile()`；打开/关闭时重置滚动状态；牌堆卡片仅供查看 |
+| `onEndTurnClicked(actor)` | 结束当前角色回合 | 先设 `dragKind_ = EndTurn`；`IntentRequest{EndTurn, actor, 0, kNoEntity}` → `validateAndSubmitIntent()` → `canSubmit()` → `commitIntent()` | 同一玩家阶段内重复提交会返回 `ActorEndedTurn`；若已进入新一轮，同一请求可能作用于新回合 |
+| `onDeckToggleClicked()` | 打开/关闭牌组/牌堆窗口 | `deckData_->getDeckCards()`；`feedback_->openDeck/closeDeck()`、`events_->onDeckToggled()` | 当前实现通过 `IDeckViewData` 适配器取列表；适配器内部可调用 `pile()`；打开/关闭时重置滚动状态；牌堆卡片仅供查看；`feedback_ == nullptr` 时仍维护 `deckOpen_` 状态并通知事件 |
 | `onChoiceConfirm()` | 确认选择 | `commitChoice()` | 校验数量在 `[minPick, maxPick]` 内 |
 | `onChoiceCancel()` | 取消选择 | `commitChoice()` 或 `handleReject()` | 仅当 `minPick == 0` 时按空选择提交；否则 `handleReject(ChoiceMismatch)` |
-| `onChoiceOptionClicked(optionId)` | 切换选择候选 | 更新 `choicePicks_` | 校验 id 在 `choicePrompt_.options` 中；已选中则取消；遵守 `maxPick`，`maxPick==1` 时替换当前选择 |
-| `onAbandonClicked()` | 放弃战斗 | `events_->onBattleExitRequested()`、`session_->requestAbandonBattle()`；随后 `service_ = nullptr; inputEnabled_ = false;` | 交互层不销毁 `BattleService` |
+| `onChoiceOptionClicked(optionId)` | 切换选择候选 | 更新 `choicePicks_`；实际发生变化后调用 `feedback_->setChoiceSelection(choicePicks_)` | 校验 id 在 `choicePrompt_.options` 中；已选中则取消；遵守 `maxPick`，`maxPick==1` 时替换当前选择；id 不存在或 `maxPick<=0` 等未改变状态时不回调 |
+| `onAbandonClicked()` | 放弃战斗 | `cancelDrag()`（有活动拖动时）、`closeTransientWindows()`、`setSelectedActor/onActorSelected(kNoEntity)`、`clearActorHover()`；关闭输入并置 `Idle`；随后 `events_->onBattleExitRequested()`、`session_->requestAbandonBattle()`；最后 `service_ = nullptr` | 交互层不销毁 `BattleService` |
 | `onPauseClicked()` | 暂停战斗 | `gameFlow_->onPauseRequested()`（可选） | 当前只转发请求 |
 
 `onCardPressed()` 流程：
@@ -1760,13 +1788,39 @@ void BattleInteractionLayer::Impl::onCardPressed(EntityId actor, std::uint32_t c
 
 `onPotionPressed()` 同理，先设 `dragKind_ = ActionKind::UsePotion`，再调用 `canPickPotion()` 并查找 `ActionKind::UsePotion && itemUid == slot`。
 
+`onAbandonClicked()` 流程：
+
+```cpp
+void BattleInteractionLayer::Impl::onAbandonClicked() {
+    if (hasActiveDrag()) cancelDrag();
+    closeTransientWindows();
+    if (selectedActor_ != kNoEntity) {
+        selectedActor_ = kNoEntity;
+        if (feedback_) feedback_->setSelectedActor(kNoEntity);
+        if (events_) events_->onActorSelected(kNoEntity);
+    }
+    clearActorHover();
+    inputEnabled_ = false;
+    inputState_ = InputState::Idle;
+    if (events_) events_->onBattleExitRequested();
+    if (session_) session_->requestAbandonBattle();
+    service_ = nullptr;
+}
+```
+
+约定：
+
+- 放弃前先清理当前拖动、临时窗口、选中角色与鼠标停留，避免单局层销毁 `BattleService` 后残留交互状态或悬空回调；
+- `closeTransientWindows()` 若关闭已打开的牌组窗口，会触发 `events_->onDeckToggled(false)`；
+- 输入在通知退出请求前关闭并置 `Idle`；`service_ = nullptr` 在通知事件与 `requestAbandonBattle()` 之后执行；之后交互层不再调用 `BattleService`。
+
 ### 6.6 拖动函数
 
 | 函数 | 功能 | 调用/依赖 | 说明 |
 | --- | --- | --- | --- |
 | `beginDrag(option)` | 进入拖动/选中状态 | `feedback_->beginDrag()`；保存 `dragKind_/dragActor_/dragItemUid_/dragNeedsTarget_/legalTargets_`；设置 `inputState_=CardSelected` | 不提交意图 |
 | `updateDrag(worldPos)` | 更新拖动位置、目标与预览 | `layout_->hitEntity()`；判断目标是否在 `legalTargets_`；`feedback_->moveDrag()`；按需 `service_->previewCard()`；`feedback_->setDragPreview()` | 无目标时 `hoverTarget=kNoEntity`、`legal=false`、预览为 `nullopt` |
-| `finishDrag(target)` | 结束拖动并提交 | `canSubmit()` → `service_->check()`；`service_->submit()`；失败 `handleReject()`；成功/失败后清理拖动与预览、恢复 `selectedActor_`、`refreshInputEnabled()`；最后 `handlePostSubmitStatus()` | 使用 `dragActor_`；无目标牌强制 `target=kNoEntity` |
+| `finishDrag(target)` | 结束拖动并提交 | `canSubmit()` 失败 → `handleReject()` + `cancelDrag()` 返回；`service_->submit()` 失败 → 清理状态、同步 `selectedActor_`、`handleReject()` 后返回；成功 → 清理状态、同步 `selectedActor_`、`refreshInputEnabled()`、`handlePostSubmitStatus()` | 使用 `dragActor_`；无目标牌强制 `target=kNoEntity`；`service_ == nullptr` 时 `cancelDrag()`；提交失败时保留 `dragKind_` 供 `handleReject` 使用；仅成功分支调用 `handlePostSubmitStatus()` |
 | `cancelDrag()` | 取消拖动 | `feedback_->endDrag()`、`feedback_->setDragPreview(std::nullopt)`；清空 `dragKind_/dragActor_/dragItemUid_/dragNeedsTarget_/legalTargets_`、`pointerDown_/dragging_` | 不调用任何战斗 API；`inputState_` 从 `CardSelected/Dragging` 回到 `Idle` |
 
 `updateDrag()` 与 `previewCard`：
@@ -1807,32 +1861,62 @@ void BattleInteractionLayer::Impl::updateDrag(const cocos2d::Vec2& worldPos) {
 
 ```cpp
 void BattleInteractionLayer::Impl::finishDrag(EntityId target) {
-    if (service_ == nullptr) return;
+    if (service_ == nullptr) {
+        cancelDrag();
+        return;
+    }
 
     if (!dragNeedsTarget_) target = kNoEntity;
 
     const EntityId actor =
         dragActor_ != kNoEntity ? dragActor_ : selectedActor_;
-    IntentRequest req{dragKind_, actor, dragItemUid_, target};
-    IntentResult checkResult = canSubmit(req);
+    const IntentRequest req{dragKind_, actor, dragItemUid_, target};
+    const IntentResult checkResult = canSubmit(req);
     if (!checkResult.accepted) {
         handleReject(checkResult.reason);
         cancelDrag();
         return;
     }
 
-    IntentResult submitResult = service_->submit(req);
+    const IntentResult submitResult = service_->submit(req);
     if (!submitResult.accepted) {
-        handleReject(submitResult.reason);
+        const ActionKind rejectedKind = dragKind_;
+        const EntityId displayed = selectedActor_;
         resetInteractionState();
         selectedActor_ = actor;
         refreshInputEnabled();
+        if (service_->status() != ServiceStatus::Finished) {
+            if (selectedActor_ == actor) {
+                if (selectedActor_ != displayed) {
+                    if (feedback_) feedback_->setSelectedActor(selectedActor_);
+                    if (events_) events_->onActorSelected(selectedActor_);
+                }
+            } else if (selectedActor_ != displayed) {
+                if (events_) events_->onActorSelected(selectedActor_);
+            }
+        } else {
+            selectedActor_ = displayed;
+        }
+        dragKind_ = rejectedKind;
+        handleReject(submitResult.reason);
+        dragKind_ = ActionKind::EndTurn;
         return;
     }
 
+    const EntityId displayed = selectedActor_;
     resetInteractionState();
     selectedActor_ = actor;
     refreshInputEnabled();
+    if (service_->status() == ServiceStatus::Finished) {
+        selectedActor_ = displayed;
+    } else if (selectedActor_ == actor) {
+        if (selectedActor_ != displayed) {
+            if (feedback_) feedback_->setSelectedActor(selectedActor_);
+            if (events_) events_->onActorSelected(selectedActor_);
+        }
+    } else if (selectedActor_ != displayed) {
+        if (events_) events_->onActorSelected(selectedActor_);
+    }
     handlePostSubmitStatus();
 }
 
@@ -1856,6 +1940,15 @@ void BattleInteractionLayer::Impl::cancelDrag() {
 }
 ```
 
+`finishDrag()` 的选中角色同步约定：
+
+- 提交前保存当前展示的 `selectedActor_`（`displayed`）；`resetInteractionState()` 会把本地选中清空，之后重新写入 `actor` 并调用 `refreshInputEnabled()`；
+- 若提交后 `status() == Finished`，恢复 `selectedActor_ = displayed`，由 `handlePostSubmitStatus()` / `handleBattleFinished()` 统一清理选中角色；
+- 若提交后仍可行动且 `refreshInputEnabled()` 保留/自动选中了 `actor`，仅当选中值相对 `displayed` 变化时通知 `feedback_->setSelectedActor()` 与 `events_->onActorSelected()`；
+- 若 `refreshInputEnabled()` 因当前角色不可行动而改选了其他角色，则只按需通知 `events_->onActorSelected()`；
+- 提交被 `submit()` 拒绝时同样执行上述选中同步，但先保存 `rejectedKind = dragKind_`，在 `handleReject()` 期间保持原动作种类，随后恢复 `dragKind_ = ActionKind::EndTurn`；
+- `service_ == nullptr` 时不再直接返回，而是 `cancelDrag()` 清理拖动状态与预览。
+
 无目标牌与点击拿起：
 
 - `ActionOption.needsTarget == false` 时，`dragNeedsTarget_ = false`，`finishDrag()` 强制 `target = kNoEntity`；
@@ -1870,9 +1963,9 @@ void BattleInteractionLayer::Impl::cancelDrag() {
 
 | 函数 | 功能 | 调用/依赖 | 说明 |
 | --- | --- | --- | --- |
-| `showPendingChoice()` | 拉取并展示选择请求 | `service_->pendingChoice()`；`feedback_->showChoicePrompt()`；`events_->onChoicePromptShown()`；设置 `choiceOpen_=true`、`inputState_=Choosing`、`inputEnabled_=false`；清空 `choicePicks_` | 仅在 `AwaitChoice` 调用；`pendingChoice()` 无值或状态不符时重置 `inputState_=Idle`、保持输入关闭 |
-| `commitChoice(...)` | 提交选择答案 | `service_->submitChoice()`；`feedback_->hideChoicePrompt()`；失败 `handleReject()` | `requestId/actor` 必须与 prompt 一致；`picks.size()` 须在 `[minPick, maxPick]` 内；成功后清空 `choicePrompt_/choicePicks_` |
-| `onChoiceOptionClicked(optionId)` | 切换选择弹窗候选 | 更新 `choicePicks_` | 校验候选在 `choicePrompt_.options` 中；再次点击已选项取消选择；遵守 `maxPick`，`maxPick==1` 时替换当前选择 |
+| `showPendingChoice()` | 拉取并展示选择请求 | `cancelDrag()`（有活动拖动时）；`service_->pendingChoice()`；`feedback_->setChoiceSelection({})` + `feedback_->hideChoicePrompt()`（旧弹窗存在时）；`feedback_->showChoicePrompt()`；`feedback_->setChoiceSelection({})`（新弹窗）；`events_->onChoicePromptShown()`；设置 `choiceOpen_=true`、`inputState_=Choosing`、`inputEnabled_=false`；清空 `choicePicks_` | 仅在 `AwaitChoice` 调用；状态不符或 `pendingChoice()` 无值时会取消拖动、清空选中态并关闭已打开的旧选择弹窗，再重置 `inputState_=Idle`、保持输入关闭 |
+| `commitChoice(...)` | 提交选择答案 | `service_->submitChoice()`；关闭时 `feedback_->setChoiceSelection({})` → `feedback_->hideChoicePrompt()`；失败 `handleReject()` | `requestId/actor` 必须与 prompt 一致；`picks.size()` 须在 `[minPick, maxPick]` 内；成功、`ChoiceMismatch` 或状态离开 `AwaitChoice` 时清空 `choicePrompt_/choicePicks_`；失败但仍在 `AwaitChoice` 时保留弹窗和选中态 |
+| `onChoiceOptionClicked(optionId)` | 切换选择弹窗候选 | 更新 `choicePicks_`；变化后调用 `feedback_->setChoiceSelection(choicePicks_)` | 校验候选在 `choicePrompt_.options` 中；再次点击已选项取消选择；遵守 `maxPick`，`maxPick==1` 时替换当前选择；未改变 `choicePicks_` 时不回调 |
 | `onChoiceCancel()` | 取消选择 | `commitChoice()` 或 `handleReject()` | `minPick==0` 提交空选择；否则当前实现调用 `handleReject(ChoiceMismatch)` |
 | `handleChoicePointerDown(world)` | 选择弹窗内点击 | 按子节点名命中 | 命中 `ChoiceOption_<id>` 调 `onChoiceOptionClicked()`；`ChoiceConfirmButton` 调 `onChoiceConfirm()`；`ChoiceCancelButton` 调 `onChoiceCancel()` |
 
@@ -1884,34 +1977,199 @@ void BattleInteractionLayer::Impl::cancelDrag() {
 - 拒绝的回答保留原请求，不自动重发；成功后可能出现下一次选择；
 - 当前设计没有独立取消选择接口；`minPick > 0` 时取消只给出 `ChoiceMismatch` 反馈。
 
-`showPendingChoice()` / `commitChoice()` 实现保持当前源码语义，数量校验按 `[minPick, maxPick]` 区间。
+`showPendingChoice()` 实现：
+
+```cpp
+void BattleInteractionLayer::Impl::showPendingChoice() {
+    if (hasActiveDrag()) cancelDrag();
+    if (service_ == nullptr ||
+        service_->status() != ServiceStatus::AwaitChoice) {
+        if (choiceOpen_) {
+            if (feedback_) {
+                feedback_->setChoiceSelection({});
+                feedback_->hideChoicePrompt();
+            }
+            choiceOpen_ = false;
+            choicePrompt_ = ChoicePrompt{};
+            choicePicks_.clear();
+        }
+        inputState_ = InputState::Idle;
+        inputEnabled_ = false;
+        return;
+    }
+
+    const auto prompt = service_->pendingChoice();
+    if (!prompt.has_value()) {
+        if (choiceOpen_) {
+            if (feedback_) {
+                feedback_->setChoiceSelection({});
+                feedback_->hideChoicePrompt();
+            }
+            choiceOpen_ = false;
+            choicePrompt_ = ChoicePrompt{};
+            choicePicks_.clear();
+        }
+        inputState_ = InputState::Idle;
+        inputEnabled_ = false;
+        return;
+    }
+
+    choicePrompt_ = *prompt;
+    choicePicks_.clear();
+    choiceOpen_ = true;
+    inputState_ = InputState::Choosing;
+    inputEnabled_ = false;
+
+    if (feedback_) {
+        feedback_->showChoicePrompt(choicePrompt_);
+        feedback_->setChoiceSelection({});
+    }
+    if (events_) events_->onChoicePromptShown(choicePrompt_);
+}
+```
+
+`commitChoice()` 实现保持当前源码语义：数量校验按 `[minPick, maxPick]` 区间；`ChoiceMismatch` 时先调用 `feedback_->setChoiceSelection({})` 清空选中态，再关闭并清空当前弹窗，随后重新 `showPendingChoice()`（新弹窗会调用 `showChoicePrompt()` + `setChoiceSelection({})`），若仍未打开弹窗则 `inputState_ = Idle`、`refreshInputEnabled()`、`syncFromService()`；其他拒绝且状态离开 `AwaitChoice` 时同样先 `setChoiceSelection({})` 再关闭弹窗并清理 `choicePrompt_/choicePicks_`；其他拒绝但仍在 `AwaitChoice` 时保留弹窗与当前选中态；成功后先 `setChoiceSelection({})` 再关闭弹窗、清空提示、`refreshInputEnabled()` 并 `handlePostSubmitStatus()`。
 
 #### 6.7.1 选择请求边界条件汇总
 
 | 场景 | 行为 |
 | --- | --- |
-| `showPendingChoice()` 且 `pendingChoice()` 无值 | `inputState_ = Idle`、`inputEnabled_ = false`，不弹窗 |
-| `showPendingChoice()` 且有提示 | 保存 `choicePrompt_`，清空 `choicePicks_`，`choiceOpen_ = true`、`inputState_ = Choosing`、`inputEnabled_ = false`，调用 `showChoicePrompt` 和 `onChoicePromptShown` |
+| `showPendingChoice()` 且存在活动拖动 | 先 `cancelDrag()`，清理拖动状态与目标预览 |
+| `showPendingChoice()` 且状态不是 `AwaitChoice` | 若有旧弹窗则先 `setChoiceSelection({})` 再 `hideChoicePrompt()` 并清空 `choicePrompt_/choicePicks_`；`inputState_ = Idle`、`inputEnabled_ = false`，不弹窗 |
+| `showPendingChoice()` 且 `pendingChoice()` 无值 | 若有旧弹窗则先 `setChoiceSelection({})` 再 `hideChoicePrompt()` 并清空 `choicePrompt_/choicePicks_`；`inputState_ = Idle`、`inputEnabled_ = false`，不弹窗 |
+| `showPendingChoice()` 且有提示 | 保存 `choicePrompt_`，清空 `choicePicks_`，`choiceOpen_ = true`、`inputState_ = Choosing`、`inputEnabled_ = false`，调用 `showChoicePrompt`、`setChoiceSelection({})` 和 `onChoicePromptShown` |
 | `onChoiceConfirm()` 数量不在 `[minPick, maxPick]` | 调用 `handleReject(ChoiceMismatch)`，不提交 |
-| `onChoiceOptionClicked()` 的 id 不在当前 `options` | 忽略，不改变 `choicePicks_` |
-| `onChoiceOptionClicked()` 点击已选项 | 从 `choicePicks_` 移除该 id |
-| `onChoiceOptionClicked()` 当前数量小于 `maxPick` | 加入该 id |
-| `onChoiceOptionClicked()` 当前已满且 `maxPick == 1` | 用该 id 替换当前选择 |
-| `onChoiceOptionClicked()` 且 `maxPick <= 0` | 不加入任何候选 |
+| `onChoiceOptionClicked()` 的 id 不在当前 `options` | 忽略，不改变 `choicePicks_`，不调用 `setChoiceSelection()` |
+| `onChoiceOptionClicked()` 点击已选项 | 从 `choicePicks_` 移除该 id，并调用 `setChoiceSelection(choicePicks_)` |
+| `onChoiceOptionClicked()` 当前数量小于 `maxPick` | 加入该 id，并调用 `setChoiceSelection(choicePicks_)` |
+| `onChoiceOptionClicked()` 当前已满且 `maxPick == 1` | 用该 id 替换当前选择，并调用 `setChoiceSelection(choicePicks_)` |
+| `onChoiceOptionClicked()` 当前已满且 `maxPick != 1` | 不改变 `choicePicks_`，不调用 `setChoiceSelection()` |
+| `onChoiceOptionClicked()` 且 `maxPick <= 0` | 不加入任何候选，不调用 `setChoiceSelection()` |
 | `onChoiceCancel()` 且 `minPick == 0` | 以空列表调用 `commitChoice()` |
 | `onChoiceCancel()` 且 `minPick > 0` | 调用 `handleReject(ChoiceMismatch)`，不提交 |
-| `commitChoice()` 返回 `ChoiceMismatch` | 关闭并重新 `showPendingChoice()`；若新状态未打开弹窗则恢复 `Idle` 并 `refreshInputEnabled()`/`syncFromService()` |
-| `commitChoice()` 失败且状态已离开 `AwaitChoice` | 关闭弹窗、清空 `choicePrompt_/choicePicks_`、`inputState_ = Idle`、`refreshInputEnabled()`、`syncFromService()` |
-| `commitChoice()` 成功 | 关闭弹窗、清空 `choicePrompt_/choicePicks_`、`inputState_ = Idle`、`refreshInputEnabled()`、`handlePostSubmitStatus()` |
+| `commitChoice()` 返回 `ChoiceMismatch` | 先 `setChoiceSelection({})` 再关闭旧弹窗并重新 `showPendingChoice()`；若新状态未打开弹窗则恢复 `Idle` 并 `refreshInputEnabled()`/`syncFromService()` |
+| `commitChoice()` 失败且状态已离开 `AwaitChoice` | 先 `setChoiceSelection({})` 再关闭弹窗、清空 `choicePrompt_/choicePicks_`、`inputState_ = Idle`、`refreshInputEnabled()`、`syncFromService()` |
+| `commitChoice()` 成功 | 先 `setChoiceSelection({})` 再关闭弹窗、清空 `choicePrompt_/choicePicks_`、`inputState_ = Idle`、`refreshInputEnabled()`、`handlePostSubmitStatus()` |
+
+#### 6.7.2 选择候选选中态反馈 `setChoiceSelection()`
+
+**目的**：`onChoiceOptionClicked()` 修改 `choicePicks_` 后，渲染层必须能立即知道哪些候选项被选中，从而更新 `ChoiceOption_<id>` 节点的高亮。为此 `IBattleUiFeedback` 增加：
+
+```cpp
+virtual void setChoiceSelection(
+    const std::vector<EntityId>& selectedOptionIds) = 0;
+```
+
+**数据语义**：
+
+- `selectedOptionIds` 是交互层 `choicePicks_` 的一份副本，不是引用；交互层不保存渲染层数据；
+- 元素是 `ChoiceOption::id`（卡牌选择时通常为卡牌 `uid`），不是 `choicePrompt_.options` 的下标；
+- 正常情况下 `selectedOptionIds` 去重且属于当前 `choicePrompt_.options`；空数组表示没有选中任何候选项；
+- 渲染层必须按 `ChoiceOption::id` 匹配子节点名 `ChoiceOption_<id>`，不得按选项顺序/下标匹配；
+- 渲染层应遍历当前 `prompt.options` 或已创建的候选节点，用“`id` 是否在 `selectedOptionIds` 中”决定选中态；这样 `maxPick == 1` 替换选择时，旧候选项会自动取消高亮，新候选项自动高亮；
+- 渲染层收到空数组时必须清除全部候选项高亮；对重复 id 或未知 id 应做容错忽略；
+- `setChoiceSelection()` 只用于表现，不得修改交互层 `choicePicks_`，不得调用 `BattleService` 或提交任何动作。
+
+**调用时机**：
+
+| 时机 | 交互层行为 | 渲染层预期 |
+| --- | --- | --- |
+| `showPendingChoice()` 成功展示新弹窗 | `choicePicks_.clear()`；`showChoicePrompt(choicePrompt_)` 后调用 `setChoiceSelection({})` | 创建/刷新 `ChoiceOption_<id>` 节点，默认全部未选中 |
+| `showPendingChoice()` 关闭旧弹窗（状态不符、无 `pendingChoice()`、`ChoiceMismatch` 重拉前） | 先调用 `setChoiceSelection({})`，再 `hideChoicePrompt()`，并清空 `choicePrompt_/choicePicks_` | 清除旧选中高亮并隐藏/销毁旧弹窗 |
+| `onChoiceOptionClicked()` 点击已选项 | 从 `choicePicks_` 移除该 id 后调用 `setChoiceSelection(choicePicks_)` | 取消该候选高亮；若列表变空则全部取消 |
+| `onChoiceOptionClicked()` 点击新项且未超过 `maxPick` | `choicePicks_.push_back(optionId)` 后调用 `setChoiceSelection(choicePicks_)` | 新增该候选高亮 |
+| `onChoiceOptionClicked()` 已满且 `maxPick == 1` | `choicePicks_.assign(1, optionId)` 后调用 `setChoiceSelection(choicePicks_)` | 旧候选项取消高亮，新候选项高亮 |
+| `onChoiceOptionClicked()` id 不在 `options`、已满且 `maxPick != 1`、或 `maxPick <= 0` | 不改变 `choicePicks_`，不调用 `setChoiceSelection()` | 保持原高亮 |
+| `onChoiceConfirm()` 数量不在 `[minPick, maxPick]` | `handleReject(ChoiceMismatch)`，不关闭弹窗、不改变 `choicePicks_`，不调用 `setChoiceSelection()` | 保持原高亮 |
+| `onChoiceCancel()` 且 `minPick > 0` | `handleReject(ChoiceMismatch)`，不关闭弹窗、不改变 `choicePicks_`，不调用 `setChoiceSelection()` | 保持原高亮 |
+| `onChoiceCancel()` 且 `minPick == 0` | 以空列表调用 `commitChoice()`；仅当提交导致关闭弹窗或重拉 prompt 时才清空选中态 | 按 `commitChoice()` 结果处理 |
+| `commitChoice()` 成功 | 清空 `choicePicks_`；`setChoiceSelection({})` 后 `hideChoicePrompt()` | 清除高亮并隐藏弹窗 |
+| `commitChoice()` 返回 `ChoiceMismatch` | 清空旧 `choicePicks_`；`setChoiceSelection({})` 后 `hideChoicePrompt()`，再 `showPendingChoice()`（新弹窗会再调用 `showChoicePrompt` + `setChoiceSelection({})`） | 旧高亮清除；新弹窗默认未选中 |
+| `commitChoice()` 其他失败且状态已离开 `AwaitChoice` | 清空 `choicePrompt_/choicePicks_`；`setChoiceSelection({})` 后 `hideChoicePrompt()` | 清除高亮并隐藏弹窗 |
+| `commitChoice()` 其他失败但仍在 `AwaitChoice` | 保留弹窗和 `choicePicks_`，不调用 `setChoiceSelection()` | 保持原高亮 |
+| `syncFromService()` 发现状态回到 `AwaitAction` 且旧弹窗打开 | 清空 `choicePrompt_/choicePicks_`；`setChoiceSelection({})` 后 `hideChoicePrompt()` | 清除高亮并隐藏弹窗 |
+| `closeTransientWindows()` / `resetInteractionState()` / `handleBattleFinished()` / `onAbandonClicked()` / `detach()` / `unbind()` / `setMode()` 关闭选择弹窗 | 均先 `setChoiceSelection({})` 再 `hideChoicePrompt()`（若 `feedback_` 非空） | 清除高亮并隐藏/销毁弹窗 |
+
+**`onChoiceOptionClicked()` 建议实现**：
+
+```cpp
+void BattleInteractionLayer::Impl::onChoiceOptionClicked(EntityId optionId) {
+    if (!choiceOpen_) return;
+
+    const bool exists = std::any_of(
+        choicePrompt_.options.begin(), choicePrompt_.options.end(),
+        [optionId](const ChoiceOption& opt) { return opt.id == optionId; });
+    if (!exists) return;
+
+    auto it = std::find(choicePicks_.begin(), choicePicks_.end(), optionId);
+    if (it != choicePicks_.end()) {
+        choicePicks_.erase(it);
+        if (feedback_) feedback_->setChoiceSelection(choicePicks_);
+        return;
+    }
+
+    if (choicePrompt_.maxPick <= 0) return;
+
+    if (static_cast<std::int32_t>(choicePicks_.size()) <
+        choicePrompt_.maxPick) {
+        choicePicks_.push_back(optionId);
+    } else if (choicePrompt_.maxPick == 1) {
+        choicePicks_.assign(1, optionId);
+    } else {
+        return;
+    }
+
+    if (feedback_) feedback_->setChoiceSelection(choicePicks_);
+}
+```
+
+**关闭弹窗的统一写法**：建议交互层在关闭选择弹窗的公共路径中使用同一顺序，避免渲染层残留高亮：
+
+```cpp
+if (choiceOpen_) {
+    if (feedback_) {
+        feedback_->setChoiceSelection({});
+        feedback_->hideChoicePrompt();
+    }
+    choiceOpen_ = false;
+    choicePrompt_ = ChoicePrompt{};
+    choicePicks_.clear();
+}
+```
+
+`showPendingChoice()` 成功打开新弹窗的顺序为：
+
+```cpp
+choicePrompt_ = *prompt;
+choicePicks_.clear();
+choiceOpen_ = true;
+inputState_ = InputState::Choosing;
+inputEnabled_ = false;
+
+if (feedback_) {
+    feedback_->showChoicePrompt(choicePrompt_);
+    feedback_->setChoiceSelection({});
+}
+if (events_) events_->onChoicePromptShown(choicePrompt_);
+```
+
+**渲染层实现要求**：
+
+1. `showChoicePrompt(prompt)` 根据 `prompt.options` 创建/更新 `ChoiceOption_<id>` 节点，并把所有候选初始化为未选中；
+2. `setChoiceSelection(selectedOptionIds)` 遍历当前候选节点，将 `id` 在 `selectedOptionIds` 中的节点设为选中，其余设为未选中；空数组全部取消；
+3. `hideChoicePrompt()` 销毁或隐藏选择节点，并清理内部选中态；
+4. `ChoiceOption_<id>` 的 `<id>` 必须使用 `ChoiceOption::id`（例如卡牌 `uid`），不能使用选项下标；
+5. 该回调只做 UI 高亮，不修改 `choicePicks_`、不调用 `BattleService`、不提交选择；
+6. 若渲染层在 `showChoicePrompt()` 中先创建节点、随后收到 `setChoiceSelection({})`，应能正确处理；如果旧渲染层尚未实现该方法，需要补齐 `IBattleUiFeedback::setChoiceSelection()` 覆盖，否则会编译失败。
 
 ### 6.8 状态与服务适配函数
 
 | 函数 | 功能 | 调用/依赖 | 说明 |
 | --- | --- | --- | --- |
-| `refreshInputEnabled()` | 根据稳定点刷新输入开关 | `service_->status()`；`view().readyActors` | `AwaitAction` 且 `readyActors` 非空时开启；若 `selectedActor_` 不在 `readyActors` 则自动选中第一个可行动角色并通知 `feedback_->setSelectedActor()`；`AwaitChoice/Finished` 关闭 |
-| `resetInteractionState()` | 清空本地交互状态 | `cancelDrag()`；`clearActorHover()`；清空 `selectedActor_/hoveredActor_/choiceOpen_/choicePicks_` 等；通知 `mapHandler_->onMapNodeHovered(0)` | 不关闭牌组窗口；`inputEnabled_=false`、`inputState_=Idle` |
-| `syncFromService()` | 同步当前稳定点 | `service_->status()`；`showPendingChoice()`；`handleBattleFinished()` | 仅在 `mode_ == Battle` 且 `service_ != nullptr` 时执行 |
-| `closeTransientWindows()` | 统一关闭临时窗口 | `feedback_->closeDeck/hideChoicePrompt/hideRewardWindow()`；`events_->onDeckToggled(false)`（仅牌组实际打开时） | 清理 `deckOpen_/choiceOpen_/rewardOpen_`、`choicePrompt_/choicePicks_/rewards_/hoveredRewardId_` 及滚动状态 |
+| `refreshInputEnabled()` | 根据稳定点刷新输入开关 | `service_->status()`；`view().readyActors` | `AwaitAction` 且 `readyActors` 非空时开启；若 `selectedActor_` 不在 `readyActors` 则自动选中第一个可行动角色并通知 `feedback_->setSelectedActor()`；`AwaitAction` 但 `readyActors` 为空时关闭输入，并在 `selectedActor_ != kNoEntity` 时清空选中并通知 `feedback_->setSelectedActor(kNoEntity)`（不调用 `events_->onActorSelected`）；`AwaitChoice/Finished` 关闭 |
+| `resetInteractionState()` | 清空本地交互状态 | `cancelDrag()`；`clearActorHover()`；仅当 `mapHandler_` 非空且 `hoveredMapNode_ != 0` 时通知 `mapHandler_->onMapNodeHovered(0)`；若选择/战利品窗口打开则 `setChoiceSelection({})` + `hideChoicePrompt()` / `setHoveredReward(0)` + `hideRewardWindow()` | 不关闭牌组窗口；清空 `selectedActor_/hoveredActor_/choiceOpen_/choicePrompt_/choicePicks_/rewardOpen_/rewards_/hoveredRewardId_` 及牌组滚动状态；`inputEnabled_=false`、`inputState_=Idle` |
+| `syncFromService()` | 同步当前稳定点 | `service_->status()`；`showPendingChoice()`；`handleBattleFinished()`；`refreshInputEnabled()` | 仅在 `mode_ == Battle` 且 `service_ != nullptr` 时执行；`AwaitAction` 且存在过期选择弹窗时先 `setChoiceSelection({})` 再 `hideChoicePrompt()`、清空状态并调用 `refreshInputEnabled()` |
+| `closeTransientWindows()` | 统一关闭临时窗口 | `feedback_->closeDeck`；选择弹窗打开时 `setChoiceSelection({})` + `hideChoicePrompt()`；`hideRewardWindow()`；`feedback_->setHoveredReward(0)`（战利品窗口打开且 `hoveredRewardId_ != 0` 时）；`events_->onDeckToggled(false)`（仅牌组实际打开时） | 清理 `deckOpen_/choiceOpen_/rewardOpen_`、`choicePrompt_/choicePicks_/rewards_/hoveredRewardId_` 及滚动状态 |
 | `fetchOptions(actor)` | 获取角色合法动作 | `service_->options(actor)` | 返回副本；actor 不可操作返回空 |
 | `canPickCard(actor, uid)` | 校验卡牌能否拿起 | `service_->checkCard(actor, uid)` | 纯检查，无副作用 |
 | `canPickPotion(actor, slot)` | 校验药水能否使用 | `service_->checkPotion(actor, slot)` | 纯检查，无副作用 |
@@ -1919,7 +2177,7 @@ void BattleInteractionLayer::Impl::cancelDrag() {
 | `commitIntent(intent)` | 提交意图并处理稳定点 | `service_->submit(intent)`；`refreshInputEnabled()`；`handlePostSubmitStatus()` | 成功后保存 `selectedActor_ = intent.actor` 再刷新 |
 | `validateAndSubmitIntent(intent)` | 先校验再提交 | `canSubmit()` → `commitIntent()` | 用于结束回合等直接按钮操作 |
 | `handlePostSubmitStatus()` | 提交后按稳定点分发 | `service_->status()`；`showPendingChoice()`；`handleBattleFinished()` | `AwaitChoice`→弹选择；`Finished`→战斗结束；`AwaitAction`→保持 |
-| `handleBattleFinished()` | 战斗结束统一处理 | 先读 `outcome().victory`；`session_->notifyBattleFinished()`；`showRewardWindow()` | 置 `battleFinishedNotified_/battleVictory_`、关闭输入、清理选中/停留、`closeTransientWindows()`；通知后将 `service_` 置空；仅胜利弹战利品 |
+| `handleBattleFinished()` | 战斗结束统一处理 | 先读 `outcome().victory`；`session_->notifyBattleFinished()`；`showRewardWindow()` | 置 `battleFinishedNotified_/battleVictory_`、关闭输入；仅在存在活动拖动时 `cancelDrag()`；`pointerDown_/dragging_` 无条件重置；置 `inputState_=Finished`、清理选中/停留、`closeTransientWindows()`；通知后将 `service_` 置空；仅胜利弹战利品 |
 | `handleReject(reason)` | 统一拒绝处理 | `feedback_->showReject()`；`events_->onIntentRejected()`；必要时 `refreshInputEnabled()` | 不自动重试；刷新列表包含 `BattleFinished/WrongPhase/ActorNotFound/ActorDead/ActorEndedTurn/ItemNotFound/PotionConsumed` |
 
 `handleReject()`：
@@ -1930,6 +2188,45 @@ void BattleInteractionLayer::Impl::cancelDrag() {
 - 不自动重试提交；
 - `ChoiceMismatch` 由 `commitChoice()` 重新拉取 prompt；
 - 星辰不足、被动药水不可主动使用、禁打规则以 `ForbiddenByRule` 显示说明。
+
+`resetInteractionState()`：
+
+```cpp
+void BattleInteractionLayer::Impl::resetInteractionState() {
+    cancelDrag();
+    selectedActor_ = kNoEntity;
+    clearActorHover();
+    if (mapHandler_ && hoveredMapNode_ != 0) {
+        mapHandler_->onMapNodeHovered(0);
+    }
+    hoveredMapNode_ = 0;
+    if (choiceOpen_) {
+        if (feedback_) feedback_->hideChoicePrompt();
+    }
+    if (rewardOpen_) {
+        if (hoveredRewardId_ != 0 && feedback_) {
+            feedback_->setHoveredReward(0);
+        }
+        if (feedback_) feedback_->hideRewardWindow();
+    }
+    choiceOpen_ = false;
+    choicePrompt_ = ChoicePrompt{};
+    choicePicks_.clear();
+    rewardOpen_ = false;
+    rewards_.clear();
+    hoveredRewardId_ = 0;
+    deckScrollActive_ = false;
+    lastDeckScrollY_ = 0.0f;
+    inputEnabled_ = false;
+    inputState_ = InputState::Idle;
+}
+```
+
+约定：
+
+- `resetInteractionState()` 不关闭牌组窗口（`deckOpen_` 保留，由 `closeTransientWindows()` 或牌组按钮负责）；
+- 若选择弹窗或战利品窗口处于打开状态，会调用 `hideChoicePrompt()` / `setHoveredReward(0)` / `hideRewardWindow()` 清理表现并重置对应状态；
+- 清空 `selectedActor_` 时本函数不额外调用 `setSelectedActor(kNoEntity)` / `onActorSelected(kNoEntity)`；`bind/unbind/setMode` 等调用方在调用前自行通知。
 
 `handleBattleFinished()`：
 
@@ -1942,9 +2239,11 @@ void BattleInteractionLayer::Impl::handleBattleFinished() {
     battleFinishedNotified_ = true;
     battleVictory_ = victory;
     inputEnabled_ = false;
+    if (hasActiveDrag()) cancelDrag();
+    pointerDown_ = false;
+    dragging_ = false;
     inputState_ = InputState::Finished;
 
-    cancelDrag();
     if (selectedActor_ != kNoEntity) {
         selectedActor_ = kNoEntity;
         if (feedback_) feedback_->setSelectedActor(kNoEntity);
@@ -1963,7 +2262,7 @@ void BattleInteractionLayer::Impl::handleBattleFinished() {
 
 | 函数 | 功能 | 调用/依赖 | 说明 |
 | --- | --- | --- | --- |
-| `showRewardWindow()` | 打开战后战利品窗口 | `rewardHandler_->getPendingRewards()`；`feedback_->showRewardWindow()`；`events_->onRewardWindowShown()` | 要求 `battleFinishedNotified_ && battleVictory_` 且未打开；不直接访问 `service_` |
+| `showRewardWindow()` | 打开战后战利品窗口 | `rewardHandler_->getPendingRewards()`；`feedback_->showRewardWindow()`；`events_->onRewardWindowShown()` | 要求 `battleFinishedNotified_ && battleVictory_` 且未打开；不直接访问 `service_`；`feedback_ == nullptr` 时仍维护 `rewardOpen_` 状态并通知事件 |
 | `closeRewardWindow()` | 关闭战利品窗口 | `feedback_->setHoveredReward(0)`（若有停留）；`feedback_->hideRewardWindow()`；`refreshInputEnabled()` | 清空 `rewards_/hoveredRewardId_`；`inputState_` 在已结束战斗时为 `Finished`，否则为 `Idle` |
 | `updateRewardHover(world)` | 更新战利品鼠标停留 | `layout_->hitReward(world)`；`feedback_->setHoveredReward()` | 只有停留 id 变化时才回调 |
 | `onRewardClicked(rewardId)` | 点击某项战利品 | `rewardHandler_->checkReward()`；`rewardHandler_->selectReward()`；`feedback_->showRewardReject()`；`events_->onRewardSelected()`；`closeRewardWindow()` | 先 check 后 select；成功后关闭窗口；`RewardExpired` 时显示拒绝并关闭窗口 |
@@ -1989,14 +2288,15 @@ void BattleInteractionLayer::Impl::handleBattleFinished() {
 战利品窗口与战斗结束的衔接：
 
 1. 读取 `victory = service_->outcome().victory` 保存到 `battleVictory_`；
-2. 设置 `battleFinishedNotified_ = true`、`inputEnabled_ = false`、`inputState_ = Finished`；
-3. `cancelDrag()`，清除 `selectedActor_`/`hoveredActor_` 并通知 `feedback_`/`events_`；
-4. `closeTransientWindows()` 关闭可能打开的牌组/选择/战利品窗口；
-5. 调用 `session_->notifyBattleFinished()`（单局层应用 deltas、生成奖励）；
-6. 将 `service_ = nullptr`；
-7. 若 `victory == true`，调用 `showRewardWindow()`。
+2. 设置 `battleFinishedNotified_ = true`、`battleVictory_ = victory`、`inputEnabled_ = false`；
+3. 若 `hasActiveDrag()` 则 `cancelDrag()`；随后无条件 `pointerDown_ = false`、`dragging_ = false`、`inputState_ = Finished`；
+4. 清除 `selectedActor_`/`hoveredActor_` 并通知 `feedback_`/`events_`；
+5. `closeTransientWindows()` 关闭可能打开的牌组/选择/战利品窗口；
+6. 调用 `session_->notifyBattleFinished()`（单局层应用 deltas、生成奖励）；
+7. 将 `service_ = nullptr`；
+8. 若 `victory == true`，调用 `showRewardWindow()`。
 
-`showRewardWindow()` 为私有函数，当前没有公开延迟触发入口；若需要等 `BattleEnded` 动画结束后再弹窗，应新增公共触发接口或状态同步入口。
+`showRewardWindow()` 为私有函数，当前没有公开延迟触发入口；若需要等 `BattleEnded` 动画结束后再弹窗，只能新增公共触发接口，不能依赖 `setMode/update` 同步（`service_` 已置空且 `setMode()` 会重置结束标记）。
 
 ---
 
@@ -2113,13 +2413,18 @@ submit() 后 status()==AwaitChoice（或 bind/setMode/update 的 syncFromService
   → showPendingChoice()
   → service.pendingChoice()
   → feedback.showChoicePrompt(prompt)
+  → feedback.setChoiceSelection({})（新弹窗默认未选中）
   → 玩家点击 ChoiceOption_<id> → onChoiceOptionClicked() 更新 choicePicks_
+       → 若 choicePicks_ 实际变化：feedback.setChoiceSelection(choicePicks_)
+       → 若未变化（id 不存在、已满且 maxPick!=1、maxPick<=0）：不回调
   → 玩家点击 ChoiceConfirmButton → onChoiceConfirm() 校验数量在 [minPick, maxPick]
   → commitChoice(requestId, actor, picks)
   → service.submitChoice(...)
-  → 成功 → hideChoicePrompt() → refreshInputEnabled() → handlePostSubmitStatus()
-  → 失败 ChoiceMismatch → 重新 showPendingChoice()；若状态已离开 AwaitChoice 则 syncFromService()
+  → 成功 → feedback.setChoiceSelection({}) → hideChoicePrompt() → refreshInputEnabled() → handlePostSubmitStatus()
+  → 失败 ChoiceMismatch → feedback.setChoiceSelection({}) → hideChoicePrompt() → 重新 showPendingChoice()（新弹窗再 showChoicePrompt + setChoiceSelection({})）；若状态已离开 AwaitChoice 则 syncFromService()
+  → 失败但仍在 AwaitChoice → 保留弹窗与当前选中高亮，不调用 setChoiceSelection()
   → ChoiceCancelButton：minPick==0 提交空选择，否则 handleReject(ChoiceMismatch)
+  → 隐藏弹窗的公共路径（closeTransientWindows/resetInteractionState/syncFromService）统一先 setChoiceSelection({}) 再 hideChoicePrompt()
 ```
 
 `picks` 数量按 `[minPick, maxPick]` 区间校验，并须去重且属于当前候选集。
@@ -2144,16 +2449,19 @@ submit() 后 status()==AwaitChoice（或 bind/setMode/update 的 syncFromService
             deckOpen_=false；重置 deckScrollActive_/lastDeckScrollY_
 
 牌堆窗口打开期间
-  → 切换角色/页签或战斗已推进：重新获取列表并调用 openDeck()
+  → 当前交互层实现仅在 onDeckToggleClicked() 打开时调用一次 getDeckCards()
+  → 切换角色/页签或战斗推进后的刷新由 IDeckViewData 适配器或渲染层负责
+    （可重新提供数据并调用 openDeck；交互层不维护当前角色/页签字段）
   → 仅滚动：复用当前副本，不重复查询
-  → 空堆显示空状态；角色已离开 view().party 时关闭窗口或重新选择角色
+  → 空堆显示空状态；当前交互层未实现角色离开 view().party 的自动检测/关闭，
+    需由适配器/渲染层或后续扩展处理
   → 牌堆卡片仅供查看，不能从此窗口发起 PlayCard
 
 牌组/牌堆打开时鼠标滚轮 onWheel
   → layout.hitDeckScrollArea(world)
   → feedback.scrollDeck(deltaY)
 
-牌组/牌堆打开时触摸滑动 onPointerDown/Move/Up(Touch)
+牌组/牌堆打开时鼠标左键/触摸滑动 onPointerDown/Move/Up
   → layout.hitDeckScrollArea(world)
   → deckScrollActive_=true、lastDeckScrollY_=world.y
   → onPointerMove → updateDeckScrollByPointer(world)
@@ -2169,7 +2477,8 @@ submit() 后 status()==AwaitChoice（或 bind/setMode/update 的 syncFromService
 - 同名牌按 `uid` 区分；卡图和名称按 `defId`、`nameKey` 查找，升级标记取 `upgraded`；
 - 牌堆查询结果的 `previewBlock/previewDamage` 为 `-1` 时不显示伤害/格挡预览；
 - 牌堆窗口打开期间若处于 `AwaitChoice`，关闭/返回后仍回到原选择流程，不结束回合、不回答选择、不取消待选请求；
-- 当前交互层通过 `IDeckViewData` 适配器取数据，不直接保存牌堆页签状态；不引用 `battle-pile-query.patch` 或 `src/battle/pile_view.hpp`。
+- 当前交互层通过 `IDeckViewData` 适配器取数据，不直接保存牌堆页签状态；不引用 `battle-pile-query.patch` 或 `src/battle/pile_view.hpp`；
+- 牌堆窗口刷新/离队检测当前不是交互层内建能力：`onDeckToggleClicked()` 只在打开时取一次列表，后续刷新与空堆/离队处理由适配器或渲染层负责。
 
 ### 7.9 鼠标停留角色查看状态/动作
 
@@ -2198,8 +2507,10 @@ checkCard/checkPotion/check/submit/submitChoice 返回 accepted=false
 submit()/submitChoice() 后 status()==Finished（或 syncFromService 发现 Finished）
   → handleBattleFinished()
        → 先读取 outcome().victory 保存到 battleVictory_
-       → battleFinishedNotified_=true、inputEnabled_=false、inputState_=Finished
-       → cancelDrag()、清除 selectedActor_/hoveredActor_ 并通知 feedback/events
+       → battleFinishedNotified_=true、battleVictory_=victory、inputEnabled_=false
+       → 若 hasActiveDrag() 则 cancelDrag()
+       → pointerDown_=false、dragging_=false、inputState_=Finished
+       → 清除 selectedActor_/hoveredActor_ 并通知 feedback/events
        → closeTransientWindows()
        → session.notifyBattleFinished()
             → 单局层应用 outcome().deltas
@@ -2246,7 +2557,7 @@ bind()/setMode(Battle)/update()
   → syncFromService()（仅 mode_==Battle 且 service_!=nullptr）
   → status()==AwaitChoice 且 !choiceOpen_ → showPendingChoice()
   → status()==Finished 且 !battleFinishedNotified_ → handleBattleFinished()
-  → status()==AwaitAction 且 choiceOpen_ → 隐藏过期选择弹窗并恢复 Idle
+  → status()==AwaitAction 且 choiceOpen_ → 隐藏过期选择弹窗、清空状态、恢复 Idle 并 refreshInputEnabled()
 ```
 
 ### 7.13 离开场景/解绑
@@ -2266,28 +2577,31 @@ onExit()/unbind()
 
 ## 8. 实现示例与源码基线
 
-原第 8 节的旧版基线代码已整体删除，避免与当前 `battle/interaction/*.cpp` 实现重复并产生冲突。实现以以下文件为准：
+原第 8 节的旧版基线代码已整体删除，避免与当前 `battle/QA/*.cpp` 实现重复并产生冲突。实现以以下文件为准（`battle/interaction/` 为同步后的接入目录，内容与 `battle/QA/` 保持一致）：
 
-- `battle/interaction/battle_interaction_api.hpp`
-- `battle/interaction/battle_interaction_internal.hpp`
-- `battle/interaction/battle_interaction_layer.cpp`
-- `battle/interaction/battle_interaction_input.cpp`
-- `battle/interaction/battle_interaction_actions.cpp`
-- `battle/interaction/battle_interaction_service.cpp`
+- `battle/QA/battle_interaction_api.hpp`
+- `battle/QA/battle_interaction_internal.hpp`
+- `battle/QA/battle_interaction_layer.cpp`
+- `battle/QA/battle_interaction_input.cpp`
+- `battle/QA/battle_interaction_actions.cpp`
+- `battle/QA/battle_interaction_service.cpp`
+
+> 注意：以上仅指 6 个交互层文件与 `battle/interaction/` 保持一致。`battle/QA/` 中附带的 `battle_layer_api.hpp`、`battle_service_api.hpp`、`content_loader.hpp` 可能是旧版，正式接入应以 `battle/integration/include/spire/battle/`（与 `battle/logic/include/spire/battle/` 一致）为准。
 
 ### 8.1 接入 include 示例
 
 ```cpp
-#include "battle_interaction_api.hpp"
-#include "battle_service_api.hpp"
-#include "battle_layer_api.hpp"
-#include "content_loader.hpp"
+#include "battle_interaction_api.hpp"       // 交互层公共头，位于 battle/QA 或 battle/interaction
+#include "spire/battle/battle_service_api.hpp"
+#include "spire/battle/battle_layer_api.hpp"
+#include "spire/battle/content_loader.hpp"
 ```
 
 要求：
 
 - 不使用 `battle_content_api.hpp`；
-- 正式接入使用真实 Cocos2d-x 头文件；测试桩只用于本地测试。
+- 正式接入使用真实 Cocos2d-x 头文件；测试桩只用于本地测试；
+- 若交互层源码使用扁平 include（`#include "battle_service_api.hpp"` / `"battle_layer_api.hpp"` / `"content_loader.hpp"`），需将 `battle/integration/include/spire/battle` 加入头文件搜索路径，或统一改为 `spire/battle/...` 路径。`battle_interaction_api.hpp` 自身当前使用扁平 include，接入时需保证 `battle_interaction_api.hpp` 所在目录也在搜索路径中。
 
 ### 8.2 `setDragPreview()` 最小示例
 
@@ -2322,7 +2636,7 @@ public:
 - `cancelDrag()`、`endDrag`、`onExit()`、`unbind()` 都必须清除拖动预览；
 - 旧版代码中 `dragItemUid_ != 0` 的判断已全部改为 `hasActiveDrag()`，以兼容药水槽位 0；
 - Map 模式、战利品窗口允许 `service_ == nullptr`；
-- `onAbandonClicked()` 在请求放弃后将 `service_` 置空并关闭输入；
+- `onAbandonClicked()` 先清理拖动、临时窗口、选中角色和鼠标停留，关闭输入并置 `Idle`，再通知退出请求，最后将 `service_` 置空；
 - `submitChoice()` 数量校验使用 `[minPick, maxPick]` 区间。
 
 ---
@@ -2337,7 +2651,7 @@ public:
 | `setMode()` | 通知 `feedback_`/`events_`/`mapHandler_` | `closeTransientWindows()`、`resetInteractionState()`、`refreshInputEnabled()`、`syncFromService()` | 离开战斗模式时关闭全部临时窗口并清理选中/停留 |
 | `onEnter()` | `Impl::attach()` | `inputPerception_->attach(owner_)` | 注册鼠标+触摸监听 |
 | `onExit()` | `Impl::detach()`、`feedback_`/`events_`/`mapHandler_` | `closeTransientWindows()`、`resetInteractionState()`、`cancelDrag()` | 注销监听并清理窗口/选中/停留/预览 |
-| `update()` | `service_->status()/view()`、`service_->options()`、`feedback_->setHoveredActor()` | `refreshInputEnabled()`、`syncFromService()`、`fetchOptions()` | 刷新输入与稳定点；无弹窗/牌组/奖励窗口且 `AwaitAction` 时刷新停留面板 |
+| `update()` | `service_->status()/view()`、`service_->options()`、`feedback_->setHoveredActor()` | `refreshInputEnabled()`、`syncFromService()`、`fetchOptions()` | 先刷新输入与稳定点（`service_ == nullptr` 安全）；仅在 Battle 模式、存在停留角色、无弹窗/牌组/奖励窗口且 `status()==AwaitAction` 时刷新停留面板 |
 | `onPointerDown(world, source)` | `layout_->hit*`、`service_->check*`、`feedback_->beginDrag`、`mapLayout_->hitMapNode` | `handleMapPointerDown()`、`handleModalPointerDown()`、`handleDeckPointerDown()`、`handlePendingSelectionPointerDown()`、`handleBattleFirstPointerDown()` | 鼠标/触摸统一按下处理；Map 与战利品窗口不依赖 `service_` |
 | `onPointerMove(world, source)` | `layout_->hitEntity/hitReward`、`feedback_->moveDrag/setDragPreview/setHoveredActor/setHoveredReward`、`mapLayout_->hitMapNode` | `updateDrag()`、`updateActorHover()`、`updateMapHover()`、`updateRewardHover()`、`updateDeckScrollByPointer()` | 鼠标移动更新停留；触摸滑动更新拖动/牌组滚动 |
 | `onPointerUp(world, source)` | `layout_->hitEntity`（仅需要目标时） | `finishDrag()` | 超过阈值才提交 |
@@ -2346,19 +2660,20 @@ public:
 | `onCardPressed()` | `service_->checkCard`、`service_->options`、`feedback_->beginDrag` | `fetchOptions()`、`beginDrag()`、`handleReject()` | 高亮合法目标 |
 | `onPotionPressed()` | `service_->checkPotion`、`service_->options`、`feedback_->beginDrag` | `fetchOptions()`、`beginDrag()`、`handleReject()` | 高亮合法目标 |
 | `updateDrag()` | `layout_->hitEntity`、`service_->previewCard`、`feedback_->moveDrag`、`feedback_->setDragPreview` | — | 更新拖动位置、目标高亮和目标预览 |
-| `finishDrag()` | `service_->check`、`service_->submit`、`feedback_->endDrag`、`feedback_->setDragPreview` | `canSubmit()`、`resetInteractionState()`、`refreshInputEnabled()`、`handlePostSubmitStatus()`、`handleReject()` | 使用 `dragActor_`；无目标牌强制 `kNoEntity`；清除预览 |
+| `finishDrag()` | `service_->check`、`service_->submit`、`feedback_->endDrag`、`feedback_->setDragPreview`、`feedback_->setSelectedActor`、`events_->onActorSelected` | `canSubmit()`、`cancelDrag()`、`resetInteractionState()`、`refreshInputEnabled()`、`handlePostSubmitStatus()`、`handleReject()` | 使用 `dragActor_`；无目标牌强制 `kNoEntity`；`service_ == nullptr` 时取消拖动；`canSubmit`/`submit` 失败分支清理后返回，仅成功分支调用 `handlePostSubmitStatus()`；按稳定点同步/恢复选中角色并通知；清除预览 |
 | `cancelDrag()` | `feedback_->endDrag`、`feedback_->setDragPreview(nullopt)` | — | 清除拖动预览/高亮及 `dragActor_/dragNeedsTarget_` |
-| `onDeckToggleClicked()` | `deckData_->getDeckCards`、`feedback_->openDeck/closeDeck`、`events_->onDeckToggled` | — | 显示/隐藏牌组窗口；适配器内部可调用 `pile()` |
+| `onDeckToggleClicked()` | `deckData_->getDeckCards`、`feedback_->openDeck/closeDeck`、`events_->onDeckToggled` | — | 显示/隐藏牌组窗口；适配器内部可调用 `pile()`；无反馈时仍更新状态与事件 |
 | `onChoiceConfirm()` | `service_->submitChoice`、`feedback_->hideChoicePrompt` | `commitChoice()`、`handleReject()` | 校验 `[minPick,maxPick]`；隐藏弹窗、继续流程 |
-| `onChoiceOptionClicked()` | `feedback_`（当前无选中态回调） | — | 更新 `choicePicks_`；当前渲染层无法通过反馈接口获知选中态，属于缺口 |
+| `onChoiceOptionClicked()` | `feedback_->setChoiceSelection(choicePicks_)`（仅 `choicePicks_` 实际变化时） | — | 更新 `choicePicks_` 并同步候选选中高亮；渲染层按 `ChoiceOption::id` 匹配 `ChoiceOption_<id>` 节点 |
 | `onChoiceCancel()` | `service_->submitChoice` 或 `feedback_->showReject` | `commitChoice()`、`handleReject()` | `minPick==0` 提交空选择；否则拒绝反馈 |
-| `onAbandonClicked()` | `events_->onBattleExitRequested`、`session_->requestAbandonBattle` | — | 单局层销毁 `BattleService`；交互层随后将 `service_` 置空、关闭输入 |
+| `onAbandonClicked()` | `events_->onBattleExitRequested`、`session_->requestAbandonBattle`、`feedback_->setSelectedActor/endDrag/setDragPreview`、`events_->onActorSelected/onDeckToggled` | `cancelDrag()`、`closeTransientWindows()`、`clearActorHover()` | 单局层销毁 `BattleService`；交互层先清理拖动/窗口/选中/停留，关闭输入并置 `Idle`，再请求放弃，最后将 `service_` 置空 |
 | `onPauseClicked()` | `gameFlow_->onPauseRequested`（可选） | — | 当前仅转发 |
 | `handlePostSubmitStatus()` | `service_->status`、`service_->pendingChoice`、`service_->outcome` | `showPendingChoice()`、`handleBattleFinished()` | 统一处理提交后的稳定点 |
-| `handleBattleFinished()` | `service_->outcome().victory`、`session_->notifyBattleFinished` | `cancelDrag()`、`clearActorHover()`、`closeTransientWindows()`、`showRewardWindow()` | 先读结果再通知；通知后 `service_=nullptr` |
-| `syncFromService()` | `service_->status` | `showPendingChoice()`、`handleBattleFinished()` | 仅 Battle 模式；同步稳定点 |
-| `closeTransientWindows()` | `feedback_->closeDeck/hideChoicePrompt/hideRewardWindow`、`events_->onDeckToggled` | — | 统一关闭临时窗口并清理状态 |
-| `showRewardWindow()` | `rewardHandler_->getPendingRewards`、`feedback_->showRewardWindow`、`events_->onRewardWindowShown` | — | 检查 `battleFinishedNotified_/battleVictory_`；不访问 `service_` |
+| `handleBattleFinished()` | `service_->outcome().victory`、`session_->notifyBattleFinished` | `cancelDrag()`（仅活动拖动时）、`clearActorHover()`、`closeTransientWindows()`、`showRewardWindow()` | 先读结果再通知；`pointerDown_/dragging_` 无条件重置；通知后 `service_=nullptr` |
+| `syncFromService()` | `service_->status` | `showPendingChoice()`、`handleBattleFinished()`、`refreshInputEnabled()` | 仅 Battle 模式；同步稳定点；`AwaitAction` 清理过期选择弹窗时先 `setChoiceSelection({})` 再 `hideChoicePrompt()` 后刷新输入 |
+| `resetInteractionState()` | `feedback_->setChoiceSelection/hideChoicePrompt/hideRewardWindow/setHoveredReward`、`mapHandler_->onMapNodeHovered` | `cancelDrag()`、`clearActorHover()` | 不关闭牌组窗口；`mapHandler_->onMapNodeHovered(0)` 仅当 `mapHandler_` 非空且 `hoveredMapNode_ != 0`；清理选择/战利品窗口与奖励状态、选中/停留、滚动与输入状态 |
+| `closeTransientWindows()` | `feedback_->closeDeck/setChoiceSelection/hideChoicePrompt/hideRewardWindow/setHoveredReward`、`events_->onDeckToggled` | — | 统一关闭临时窗口并清理状态；选择弹窗打开时先 `setChoiceSelection({})` 再 `hideChoicePrompt()`；战利品窗口打开且 `hoveredRewardId_ != 0` 时先清除停留 |
+| `showRewardWindow()` | `rewardHandler_->getPendingRewards`、`feedback_->showRewardWindow`、`events_->onRewardWindowShown` | — | 检查 `battleFinishedNotified_/battleVictory_`；不访问 `service_`；无反馈时仍更新状态与事件 |
 | `updateRewardHover()` | `layout_->hitReward`、`feedback_->setHoveredReward` | — | 更新战利品鼠标停留高亮 |
 | `onRewardClicked()` | `rewardHandler_->checkReward/selectReward`、`feedback_->showRewardReject`、`events_->onRewardSelected` | `closeRewardWindow()` | 单局层校验并应用奖励到 Run；`RewardExpired` 时关闭窗口 |
 | `onRewardSkipClicked()` | `rewardHandler_->skipReward`、`feedback_->showRewardReject`、`events_->onRewardSkipped` | `closeRewardWindow()` | 单局层清空待选奖励并推进流程；`RewardExpired` 时关闭窗口 |
@@ -2387,9 +2702,9 @@ public:
 13. **拒绝处理**：不自动重试；`ChoiceMismatch` 重新拉取 prompt；`ItemNotFound/PotionConsumed/ActorNotFound/ActorDead/ActorEndedTurn/BattleFinished/WrongPhase` 刷新 UI。
 14. **`onExit/unbind`**：必须 `inputPerception_->detach()`、取消拖动、通过 `closeTransientWindows()` 关闭牌组/选择/战利品窗口、清理选中/停留状态，避免悬空回调；`unbind()` 还会把 `mode_` 置 `None`。
 15. **按钮实现**：固定按钮与选择弹窗通过交互层子节点名称命中（`EndTurnButton`、`DeckButton`、`AbandonButton`、`PauseButton`、`RewardSkipButton`、`ChoiceConfirmButton`、`ChoiceCancelButton`、`ChoiceOption_<id>`），由渲染层或场景协调器创建；节点不存在时对应按钮不可命中。卡牌/角色/药水不要用 `ui::Button`，统一走指针事件命中。
-16. **牌组滚动**：鼠标滚轮走 `onWheel()`，触摸上下滑动走 `updateDeckScrollByPointer()`；两者都调用 `IBattleUiFeedback::scrollDeck(deltaY)`，不依赖 `ui::ScrollView` 的触摸滑动。
+16. **牌组滚动**：鼠标滚轮走 `onWheel()`；鼠标左键在滚动区按下拖动与触摸上下滑动都走 `updateDeckScrollByPointer()`（实现未按 `InputSource` 区分）；两者都调用 `IBattleUiFeedback::scrollDeck(deltaY)`，不依赖 `ui::ScrollView` 的触摸滑动。
 17. **生命周期**：`ContentRegistry/EffectLibrary` > `BattleService` > 交互层；`unbind()` 后不得再使用任何依赖指针。
-18. **触摸取消**：`onPointerCancel()` 只取消当前拖动/牌组滑动，不提交意图，不改 `selectedActor_`；触摸被禁用时结束手势会清理 `activeTouchId_`，但不会补发 `onPointerUp/onPointerCancel`。
+18. **触摸取消**：`onPointerCancel()` 只取消当前拖动/牌组滑动，不提交意图，不改 `selectedActor_`；触摸被禁用时 `handleTouchEnded` 会清理 `activeTouchId_` 且不补发 `onPointerUp`，但 `handleTouchCancelled` 不检查 `touchEnabled_`，仍会补发 `onPointerCancel`。
 19. **触摸鼠标停留**：触摸没有 hover；点按可行动角色调用 `onActorSelected()` + `updateActorHover(world)` 显示状态/动作面板，点按敌人/不可行动角色只更新停留面板、不改变选中角色；点按空白清除鼠标停留。
 20. **战利品触发时机**：只在 `status()==Finished && outcome().victory==true` 时由 `handleBattleFinished()` 调用 `showRewardWindow()`；失败不弹战利品。
 21. **战利品归属**：奖励生成、校验、加入牌组/发放遗物/金币、跳过推进均由单局层完成；交互层只捕获点击并调用 `checkReward/selectReward/skipReward`。
@@ -2399,16 +2714,16 @@ public:
 25. **奖励校验**：`checkReward()` 无副作用，`selectReward()/skipReward()` 可能改变 Run 状态；失败时窗口保持打开并显示 `RewardRejectReason`；`RewardExpired` 时关闭窗口。
 26. **清理**：`onExit/unbind/setMode` 通过 `closeTransientWindows()` 关闭牌组/选择/战利品窗口，清空 `rewards_/hoveredRewardId_/choicePrompt_/choicePicks_` 并清理选中/停留；`setMode` 与 `detach` 也会清理选中角色和地图停留。
 27. **`bind()` 参数**：支持 9 个参数或第 10 个可选 `IGameFlowHandler*`；第 10 个参数用于暂停扩展，默认 `nullptr`；`bind()` 会清理旧临时状态、重新挂载输入监听并同步稳定点。
-28. **选中角色**：`trySelectActor()` 只接受 `view().readyActors` 中的实体；`refreshInputEnabled()` 在选中角色不可行动时自动选中第一个可行动角色；提交成功后尽量保留原 `dragActor_/intent.actor`（若仍可行动）。
+28. **选中角色**：`trySelectActor()` 只接受 `view().readyActors` 中的实体；`refreshInputEnabled()` 在 `readyActors` 非空但选中角色不可行动时自动选中第一个可行动角色，在 `readyActors` 为空时关闭输入、清空 `selectedActor_` 并通知 `feedback_->setSelectedActor(kNoEntity)`（不通知 `events_->onActorSelected`）；`finishDrag()` 成功和 `submit()` 被拒绝时都会按当前稳定点同步/恢复选中角色，仅选中值变化时通知 `setSelectedActor/onActorSelected`。
 29. **`service_` 生命周期**：`handleBattleFinished()` 通知单局层后、`onAbandonClicked()` 请求放弃后，交互层将 `service_` 置空，之后不再调用 `BattleService`。
-30. **战利品延迟弹窗缺口**：`showRewardWindow()` 目前为私有函数，场景协调器无法在演出结束后外部调用；若需要延迟弹窗，需新增公共触发接口或状态同步入口。
+30. **战利品延迟弹窗缺口**：`showRewardWindow()` 目前为私有函数，场景协调器无法在演出结束后外部调用；由于 `handleBattleFinished()` 已置空 `service_`，`syncFromService()`/`update()` 不会推进，`setMode()` 又会重置结束标记，延迟弹窗只能通过新增公共触发接口实现。
 31. **内容层**：内容定义统一来自 `ContentLoader` / `ContentRegistry` / `battle-content.md`；交互层不定义占位 ID，不引用 `battle_content_api.hpp`。
 32. **牌堆查询纯读**：`BattleService::pile(actor, type)` 仅查询，不改变牌序、随机数流或事件队列；交互层不得调用 `pollEvents()` 或通过牌堆查询推进战斗。
 33. **牌堆查询范围**：`actor` 使用 `BattleActorView::id`，必须为非零有效角色；任一稳定点均可查询队伍中存在的角色，包括已结束本阶段行动或已倒地的角色；未知角色、无效 `PileType`、空堆返回空数组；手牌仍通过 `BattleActorView::hand` 读取。
 34. **牌堆顺序**：抽牌堆按 `(defId, upgraded, uid)` 升序展示，隐藏真实抽牌顺序，不标记下一张牌；弃牌堆/消耗牌堆最早入堆在前；交互层不得自行重排抽牌堆或推测真实抽牌顺序。
 35. **牌堆预览字段**：牌堆查询不模拟出牌，`BattleCardView.previewDamage/previewBlock` 均为 `-1`；UI 在 `-1` 时不显示伤害/格挡预览。
 36. **牌堆窗口数据来源**：当前交互层通过 `IDeckViewData::getDeckCards()` 获取列表；适配器内部保存当前角色/页签并可调用 `BattleService::pile()`；交互层不得 include 内部 `src/battle/pile_view.hpp`。
-37. **牌堆窗口刷新与只读**：切换角色/牌堆或窗口打开期间战斗推进时重新查询；仅滚动时复用现有副本；空堆显示空状态，角色离开 `view().party` 时关闭或重选角色；牌堆卡片仅供查看，不能从此窗口发起 `PlayCard`。
+37. **牌堆窗口刷新与只读**：当前交互层只在 `onDeckToggleClicked()` 打开窗口时调用一次 `getDeckCards()`；切换角色/牌堆或战斗推进后的刷新由 `IDeckViewData` 适配器或渲染层负责（可重新提供数据并调用 `openDeck`），交互层不维护当前角色/页签字段，也未实现角色离开 `view().party` 的自动检测/关闭；仅滚动时复用现有副本；空堆显示空状态；牌堆卡片仅供查看，不能从此窗口发起 `PlayCard`。
 38. **牌堆计数**：只显示张数的界面继续使用 `view().party[i]` 的 `drawPileCount/discardPileCount/exhaustPileCount`；查看牌堆详情再查询牌堆数据，无需单独维护牌堆镜像。
 39. **地图模式**：地图模式不调用 `BattleService::pile()`；牌堆窗口只在 Battle 模式打开。
 40. **`previewCard` 使用**：仅对需要目标且悬停合法的 `PlayCard` 调用；无效返回 `std::nullopt`；不扣费、不消耗随机数、不清空事件；`cancelDrag/onExit/unbind` 清空预览。
@@ -2424,29 +2739,29 @@ public:
 | 缺口 | 影响 | 建议 |
 | --- | --- | --- |
 | 主界面/角色选择/返回主界面/重开 | 交互层只覆盖战斗与地图 | 由独立菜单层/全局场景流程实现，交互层提供 `IGameFlowHandler` 回调 |
-| 内容层正式实现 | 当前内容通过 `ContentLoader` / `ContentRegistry` 加载；不再使用占位内容 API | 维护 `data/*.json` 与 `battle-content.md`；如仓库中的 `battle/content/` 占位实现仍参与编译，需另行删除或替换 |
+| 内容层资源目录 | 内容接口已由 `ContentLoader` / `ContentRegistry` 提供；宿主仍需准备可访问的 `data/*.json` 目录并处理加载失败 | 维护 `data/*.json` 与 `battle-content.md`；宿主调用 `loadFromDirectory()`，失败时显示 `error` 并保留旧内容 |
 | 战后战利品生成与 Run 应用 | 交互层已定义 `IRewardSelectionHandler` 契约，但单局层尚未实现 | 单局层在 `notifyBattleFinished()` 后生成 `RewardView`，实现 `getPendingRewards/checkReward/selectReward/skipReward` |
 | 地图数据与分支路线 | 只有地图按钮命中与回调 | 增加 `IMapDataProvider` 提供可选节点与显示数据 |
 | 战斗日志 | `pollEvents()` 取走即清空 | 由战斗层或单局层单独记录日志，不能与渲染层争抢 `pollEvents()` |
 | 牌堆窗口页签 | 当前由 `IDeckViewData` 适配器保存当前角色/页签；交互层无直接 `pile()` 状态 | 若需交互层直接调用 `pile()`，需新增当前角色/页签字段并扩展 `openDeck` 约定 |
-| 卡牌效果描述 | `BattleCardView` 只有 `nameKey` | 内容层/localization 补描述 key 或效果数值；交互/渲染只读展示 |
+| 卡牌效果描述 | `BattleCardView` 只有 `nameKey`，描述需通过 `ContentRegistry::card(defId)` 的 `description/upgradedDescription` 查询 | 交互/渲染层补充从 `ContentRegistry` 读取描述/数值并处理升级描述为空时回退基础描述；若需视图直接携带描述，可扩展 `BattleCardView` |
 | 双人局域网联机 | 文档只有架构说明 | 增加房间/准备/意图同步/断线重连接口；交互层通过意图网关提交 |
 | 遗物同触发时机结算规则 | 触发器已存在，规则未文档化 | 战斗层文档明确同优先级多个效果的结算顺序 |
 | 暂停 | 只有逻辑不推进的特性 | 已支持通过 `bind()` 可选第 10 个参数注入 `IGameFlowHandler*`，`onPauseClicked()` 调用 `onPauseRequested()`；仍缺暂停遮罩、暂停期间输入门控与恢复入口 |
-| 选择弹窗选中态反馈 | `onChoiceOptionClicked()` 只更新 `choicePicks_`，`IBattleUiFeedback` 没有选择态回调 | 扩展 `IBattleUiFeedback` 或增加选择弹窗状态查询/回调，让渲染层能高亮已选候选 |
-| 战利品延迟弹窗 | `showRewardWindow()` 私有且只由 `handleBattleFinished()` 调用 | 增加公共触发接口（如 `showPendingRewardWindow()`）或由场景协调器通过 `setMode/update` 驱动状态同步 |
+| 选择弹窗选中态反馈 | 已通过 `IBattleUiFeedback::setChoiceSelection(const std::vector<EntityId>&)` 补齐；交互层在 `showPendingChoice()`、`onChoiceOptionClicked()`、`commitChoice()`、`syncFromService()`、`closeTransientWindows()`、`resetInteractionState()` 中同步 `choicePicks_` | 渲染层按 §6.7.2 实现 `setChoiceSelection()`：按 `ChoiceOption::id` 匹配 `ChoiceOption_<id>` 节点并更新高亮；`hideChoicePrompt()` 清空兜底；空数组清除全部高亮 |
+| 战利品延迟弹窗 | `showRewardWindow()` 私有且只由 `handleBattleFinished()` 调用 | 增加公共触发接口（如 `showPendingRewardWindow()`）；`service_` 已置空，不能依赖 `setMode/update` 同步 |
 | 固定按钮节点约定 | 交互层不创建按钮节点，依赖渲染层/场景协调器按名称创建；节点缺失时按钮不可命中 | 在场景装配阶段创建约定子节点，或后续提供布局查询接口 |
-| `setDragPreview` 实现同步 | 文档已扩展 `IBattleUiFeedback`，当前 `battle_interaction_api.hpp` 与渲染实现需同步加入 | 在交互层公共头增加声明，并在渲染层实现目标预览显示/清除 |
+| `setDragPreview` 实现同步 | `IBattleUiFeedback::setDragPreview()` 已同步到交互层公共头与实现；渲染层仍需实现预览显示/清除 | 渲染层按接口注释实现 `setDragPreview()`，无预览时隐藏旧预览 |
 
 ---
 
 ## 12. 接入检查表
 
-- [ ] `BattleInputPerception` 注册 `EventListenerMouse` 的 down/move/up/scroll 与 `EventListenerTouchOneByOne` 的 began/moved/ended/cancelled；
+- [ ] `BattleInputPerception` 注册 `EventListenerMouse` 的 down/move/up/scroll 与 `EventListenerTouchOneByOne` 的 began/moved/ended/cancelled；`attach()` 保存 `owner->getEventDispatcher()`，`detach()` 优先使用该分发器并在为空时回退 `Director`；
 - [ ] 鼠标只处理左键；触摸只接受第一根手指；右键/中键/多指忽略；
 - [ ] 触摸点击与鼠标点击共用 `onPointerDown/Up`，触摸滑动与鼠标拖动共用 `onPointerMove/Up`；
-- [ ] 触摸滑动牌组窗口通过 `updateDeckScrollByPointer()` 调用 `scrollDeck()`，与鼠标滚轮方向一致；
-- [ ] 触摸取消走 `onPointerCancel()`，取消拖动/滚动且不提交意图；
+- [ ] 鼠标左键在牌组滚动区拖动与触摸滑动牌组窗口均通过 `updateDeckScrollByPointer()` 调用 `scrollDeck()`，与鼠标滚轮方向一致；
+- [ ] 触摸取消走 `onPointerCancel()`，取消拖动/滚动且不提交意图；触摸被禁用时 `onPointerUp` 不补发，但 `onPointerCancel` 仍会发出；
 - [ ] `onEnter()` attach 感知模块，`onExit()` detach；
 - [ ] `bind()` 只保存非拥有指针（支持 9 参数或可选第 10 个 `IGameFlowHandler*`），清理旧临时状态/选中/停留并同步稳定点；
 - [ ] `unbind()` 清理状态、关闭临时窗口、注销输入监听并将 `mode_` 置 `None`；
@@ -2464,7 +2779,8 @@ public:
 - [ ] 拒绝操作不消耗能量/卡牌，并给出 `RejectReason` 反馈；`ForbiddenByRule` 覆盖星辰不足、被动药水、禁打规则；
 - [ ] 地图模式不调用战斗 API，且 `onPointerDown/onPointerMove` 在 Map 模式不要求 `service_` 非空；
 - [ ] 战利品仅在 `Finished && outcome().victory` 时由 `handleBattleFinished()` 触发；
-- [ ] `handleBattleFinished()` 先读 `outcome().victory` 再 `notifyBattleFinished()`，通知后将 `service_` 置空；`battleFinishedNotified_` 防重复；
+- [ ] `handleBattleFinished()` 先读 `outcome().victory` 再 `notifyBattleFinished()`，仅在有活动拖动时 `cancelDrag()`，并始终重置 `pointerDown_/dragging_`，通知后将 `service_` 置空；`battleFinishedNotified_` 防重复；
+- [ ] `onAbandonClicked()` 先取消拖动、关闭临时窗口、清理选中/停留，关闭输入并置 `Idle`，再通知退出请求并将 `service_` 置空；
 - [ ] `showRewardWindow()` 检查 `battleFinishedNotified_/battleVictory_`，不访问 `service_`；
 - [ ] 战利品窗口打开期间屏蔽战斗输入，不调用 `BattleService` 提交；
 - [ ] 战利品选择先 `checkReward` 再 `selectReward`，跳过走 `skipReward`；`RewardExpired` 时关闭窗口；
@@ -2479,11 +2795,13 @@ public:
 - [ ] 牌堆查询使用 `BattleActorView::id` 作为 actor；任一稳定点可查询队伍中存在角色（含已结束/已倒地）；未知角色/无效 `PileType`/空堆返回空数组；
 - [ ] 抽牌堆按 `(defId, upgraded, uid)` 升序展示且隐藏真实抽牌顺序；弃牌堆/消耗牌堆最早入堆在前；
 - [ ] 牌堆查询结果 `previewDamage/previewBlock == -1` 时不显示伤害/格挡预览；
-- [ ] 牌堆窗口只读，不能发起 `PlayCard`；切换角色/页签或战斗推进时重新查询，仅滚动复用副本；不 include 内部 `src/battle/pile_view.hpp`；
+- [ ] 牌堆窗口只读，不能发起 `PlayCard`；当前交互层仅打开时取一次列表，页签/战斗推进后的刷新与离队检测由适配器/渲染层负责；不 include 内部 `src/battle/pile_view.hpp`；
 - [ ] 地图模式不调用 `BattleService::pile()`；牌堆查询不改变牌序、随机数流或事件队列；
 - [ ] `submitChoice()` 的 `picks.size()` 在 `[minPick, maxPick]` 区间内，且 `picks` 去重、属于当前候选集；
 - [ ] `ActionOption` / `BattleCardView` 的 `starCost/xCost` 已展示；X 费牌和星辰费用规则按战斗层返回处理；
-- [ ] `IBattleUiFeedback::setDragPreview()` 已声明并在渲染层实现显示/清除。
+- [ ] `IBattleUiFeedback::setDragPreview()` 已声明并在渲染层实现显示/清除；
+- [ ] `IBattleUiFeedback::setChoiceSelection()` 已声明并在渲染层实现：按 `ChoiceOption::id` 更新 `ChoiceOption_<id>` 高亮，空数组清除全部高亮，`hideChoicePrompt()` 清理选中态兜底；
+- [ ] 交互层在 `showPendingChoice()` 成功打开弹窗后调用 `setChoiceSelection({})`；在 `onChoiceOptionClicked()` 实际改变 `choicePicks_` 后调用 `setChoiceSelection(choicePicks_)`；关闭选择弹窗的统一路径先 `setChoiceSelection({})` 再 `hideChoicePrompt()`。
 
 ---
 
@@ -2494,46 +2812,49 @@ public:
 1. `BattleInteractionLayer::bind()` 第 10 个参数为可选 `IGameFlowHandler* gameFlow = nullptr`；原 9 参数调用保持兼容；
 2. 公共头固定按钮与选择弹窗子节点命名约定：`EndTurnButton`、`DeckButton`、`AbandonButton`、`PauseButton`、`RewardSkipButton`、`ChoiceConfirmButton`、`ChoiceCancelButton`、`ChoiceOption_<id>`；
 3. 公共头包含 `IMapDataProvider` 声明（预留，当前交互层未持有）；
-4. `IBattleUiFeedback` 需新增 `setDragPreview(std::optional<BattleCardView> preview)`，用于显示 `previewCard()` 结果；
-5. 内容接口不再使用独立 `battle_content_api.hpp` / `IContentCatalog` / 占位 ID；统一使用 `ContentLoader` / `ContentRegistry` / `battle-content.md`。
+4. `IBattleUiFeedback` 已包含 `setDragPreview(std::optional<BattleCardView> preview)`，用于显示 `previewCard()` 结果；
+5. 内容接口不再使用独立 `battle_content_api.hpp` / `IContentCatalog` / 占位 ID；统一使用 `ContentLoader` / `ContentRegistry` / `battle-content.md`；
+6. `IBattleUiFeedback` 新增 `setChoiceSelection(const std::vector<EntityId>& selectedOptionIds)`，用于同步选择弹窗候选选中态；渲染层必须补齐实现。
 
 ### 13.2 内部状态与函数增量
 
-`Impl` 已有/需保持：
+`Impl` 与输入感知模块已有/需保持：
 
 - `~Impl()`：析构时确保 `inputPerception_->detach()`；
+- `BattleInputPerception` 持有 `dispatcher_`：注册监听时保存的非拥有 `cocos2d::EventDispatcher*`，用于 `detach()` 时准确注销监听（不属于 `Impl`）；
 - `dragActor_`、`dragNeedsTarget_`：记录拖动发起角色与是否需要目标；
 - `dragging_`：记录是否超过拖动阈值；
 - `choicePicks_`：记录选择弹窗内已选候选；
 - `battleFinishedNotified_`、`battleVictory_`：防重复通知并保存结束前读取的胜利结果；
 - `gameFlow_`：暂停扩展回调，非拥有；
 - `handleChoicePointerDown()`、`onChoiceOptionClicked()`：选择弹窗候选/确认/取消点击处理；
+- `setChoiceSelection()` 同步：`showPendingChoice()` 打开/刷新弹窗后传空数组；`onChoiceOptionClicked()` 实际改变 `choicePicks_` 后传 `choicePicks_` 副本；`commitChoice()`、`syncFromService()`、`closeTransientWindows()`、`resetInteractionState()` 关闭/隐藏弹窗前先传空数组；
 - `syncFromService()`：在 `bind/setMode/update` 中同步 `AwaitChoice/Finished/AwaitAction`；
 - `closeTransientWindows()`：统一关闭牌组/选择/战利品窗口并清理状态；
 - `hasActiveDrag()` 与按钮命中辅助函数：`isEndTurnButtonHit()`、`isDeckButtonHit()`、`isAbandonButtonHit()`、`isPauseButtonHit()`、`isRewardSkipButtonHit()`。
 
 ### 13.3 行为修订与影响
 
-1. **`service_` 生命周期**：`handleBattleFinished()` 在 `notifyBattleFinished()` 后、`onAbandonClicked()` 在 `requestAbandonBattle()` 后将 `service_` 置空；之后交互层不再调用 `BattleService`；
+1. **`service_` 生命周期**：`handleBattleFinished()` 在 `notifyBattleFinished()` 后、`onAbandonClicked()` 在 `requestAbandonBattle()` 后将 `service_` 置空；`handleBattleFinished()` 仅在存在活动拖动时 `cancelDrag()`，并始终重置 `pointerDown_/dragging_`；`onAbandonClicked()` 在此之前还会取消活动拖动、关闭临时窗口、清理选中/停留并关闭输入置 `Idle`；之后交互层不再调用 `BattleService`；
 2. **战利品守卫**：`showRewardWindow()` 检查 `battleFinishedNotified_ && battleVictory_`，不访问 `service_`；`RewardExpired` 时显示拒绝并关闭窗口；
 3. **初始状态同步**：`bind()`、`setMode()`、`update()` 调用 `syncFromService()`；仅 `mode_ == Battle` 时执行；
 4. **输入编排顺序**：`onPointerDown()` 先处理 Map、奖励/选择弹窗、牌组，再检查 `service_`/`inputEnabled_`；Map 与战利品窗口不依赖 `service_` 非空；
-5. **选中角色**：`trySelectActor()` 只接受 `view().readyActors` 中的实体；`refreshInputEnabled()` 在选中角色不可行动时自动选中第一个可行动角色；`finishDrag()`、`commitIntent()` 成功后尽量保留原 `dragActor_/intent.actor`；
+5. **选中角色**：`trySelectActor()` 只接受 `view().readyActors` 中的实体；`refreshInputEnabled()` 在 `readyActors` 非空但选中角色不可行动时自动选中第一个可行动角色，在 `readyActors` 为空时关闭输入、清空 `selectedActor_` 并通知 `feedback_->setSelectedActor(kNoEntity)`（不调用 `events_->onActorSelected`）；`finishDrag()` 在提交成功/失败后按稳定点恢复或同步 `selectedActor_`，仅在选中值变化时通知 `setSelectedActor/onActorSelected`，`Finished` 时恢复提交前展示值由结束流程统一清理；
 6. **无目标牌与药水槽位 0**：`hasActiveDrag()` 用 `inputState_` 判断是否已拿起，兼容药水槽位 0；无目标牌只有点击真正空白（或拖出松手）才 `finishDrag(kNoEntity)`，点击实体/按钮/其他牌会取消；
-7. **拖动提交与预览**：`finishDrag()` 使用 `dragActor_`；`updateDrag()` 在需要目标且悬停合法时调用 `previewCard()` 并更新 `setDragPreview()`；取消/结束/退出时清空预览；
-8. **选择请求**：`showPendingChoice()` 清空 `choicePicks_` 并关闭输入；`onChoiceConfirm()` 校验数量在 `[minPick, maxPick]`；`onChoiceCancel()` 在 `minPick > 0` 时调用 `handleReject(ChoiceMismatch)`；`commitChoice()` 处理 `ChoiceMismatch` 重新拉取以及状态离开 `AwaitChoice` 的清理；
+7. **拖动提交与预览**：`finishDrag()` 使用 `dragActor_`，`service_ == nullptr` 时调用 `cancelDrag()`；提交失败时保留 `dragKind_` 供 `handleReject()` 使用并在之后恢复为 `EndTurn`；`updateDrag()` 在需要目标且悬停合法时调用 `previewCard()` 并更新 `setDragPreview()`；取消/结束/退出时清空预览；
+8. **选择请求**：`showPendingChoice()` 先取消活动拖动，状态不符或 `pendingChoice()` 无值时关闭并清空旧弹窗；有提示时清空 `choicePicks_` 并关闭输入；`onChoiceConfirm()` 校验数量在 `[minPick, maxPick]`；`onChoiceCancel()` 在 `minPick > 0` 时调用 `handleReject(ChoiceMismatch)`；`commitChoice()` 处理 `ChoiceMismatch` 重新拉取、状态离开 `AwaitChoice` 的清理，并在成功/失败清理时清空 `choicePrompt_`；候选选中态通过 `IBattleUiFeedback::setChoiceSelection()` 同步：`showPendingChoice()` 打开新弹窗后传空数组，`onChoiceOptionClicked()` 实际改变 `choicePicks_` 后传 `choicePicks_` 副本，关闭/隐藏弹窗前传空数组；
 9. **`submitChoice` 区间校验**：数量校验为 `picks.size() < minPick || picks.size() > maxPick` 时拒绝；同时校验请求号、角色、候选范围和去重；
 10. **拒绝处理**：`handleReject()` 的刷新列表包含 `BattleFinished/WrongPhase/ActorNotFound/ActorDead/ActorEndedTurn/ItemNotFound/PotionConsumed`；星辰不足、被动药水、禁打规则归入 `ForbiddenByRule`；
-11. **生命周期清理**：`detach()`、`unbind()`、`setMode()` 统一调用 `closeTransientWindows()` 并清理选中/停留/地图停留；`unbind()` 注销输入监听、将 `mode_` 置 `None`；`bind()` 会重新挂载输入监听并重置状态；
-12. **`update()` 停留刷新**：仅在 Battle 模式、`status()==AwaitAction` 且未打开奖励/选择/牌组窗口时刷新鼠标停留面板；
-13. **输入感知**：第二根手指返回 `true` 以吞噬触摸，避免穿透；触摸结束时先清 `activeTouchId_` 再判断 `touchEnabled_`，触摸被禁用时不会补发 `onPointerUp/Cancel`；
+11. **生命周期清理**：`detach()`、`unbind()`、`setMode()` 统一调用 `closeTransientWindows()` 并清理选中/停留/地图停留；`unbind()` 注销输入监听、将 `mode_` 置 `None`；`bind()` 会重新挂载输入监听并重置状态；`resetInteractionState()` 会关闭已打开的选择/战利品窗口并清空奖励状态，但不关闭牌组窗口；
+12. **`update()` 停留刷新**：先调用 `refreshInputEnabled()`/`syncFromService()`（`service_ == nullptr` 安全），仅在 Battle 模式、存在停留角色、`status()==AwaitAction` 且未打开奖励/选择/牌组窗口时刷新鼠标停留面板；
+13. **输入感知**：`attach()` 保存 `owner->getEventDispatcher()`，分发器为空时直接返回；`detach()` 优先使用保存的 `dispatcher_`，为空时回退 `Director`，随后清空监听器/分发器与 `activeTouchId_`；第二根手指返回 `true` 以吞噬触摸，避免穿透；触摸结束时先清 `activeTouchId_` 再判断 `touchEnabled_`，触摸被禁用时不会补发 `onPointerUp`，但 `handleTouchCancelled` 不检查 `touchEnabled_`，仍会补发 `onPointerCancel`；
 14. **内容目录**：不再使用占位内容 API；内容加载与查询统一走 `ContentLoader` / `ContentRegistry` / `battle-content.md`；
 15. **牌堆查询基线**：`PileType` 与 `BattleService::pile()` 已内置于 `spire_battle.lib`，无需 `battle-pile-query.patch`，不存在 `src/battle/pile_view.hpp`；交互层通过 `IDeckViewData` 适配器使用。
 
 ### 13.4 其他层接入影响
 
 - **场景协调器**：在交互层下创建约定名称的按钮/选择节点；`bind()` 可传 9 参数或额外传 `IGameFlowHandler*`；
-- **渲染层**：`IBattleLayoutQuery` 接口未变；`IBattleUiFeedback` 需新增 `setDragPreview()`；选择候选选中态当前仍没有反馈回调，需要后续扩展；
+- **渲染层**：`IBattleLayoutQuery` 接口未变；`IBattleUiFeedback` 已包含 `setDragPreview()`，渲染层需实现显示/清除；`IBattleUiFeedback` 新增 `setChoiceSelection()`，渲染层需按 §6.7.2 实现候选选中高亮，并在 `hideChoicePrompt()` 中清理选中态；
 - **单局层**：`notifyBattleFinished()`/`requestAbandonBattle()` 可在交互层置空 `service_` 后安全销毁 `BattleService`；仍需在 `notifyBattleFinished()` 中应用 `outcome().deltas` 并生成奖励；
 - **全局层**：`IInteractionEventSink` 接口未变；`onDeckToggled(false)` 现在也会在 `closeTransientWindows()` 强制关闭牌组时触发；
 - **内容层**：使用 `ContentLoader` 加载 `data/*.json`，使用 `ContentRegistry` 查询；不再实现 `IContentCatalog` / 占位 ID。
@@ -2542,7 +2863,5 @@ public:
 
 - 暂停：只转发 `onPauseRequested()`，缺少暂停期间输入门控和恢复入口；
 - 战利品延迟弹窗：`showRewardWindow()` 仍为私有，无公共延迟触发接口；
-- 选择弹窗选中态：`IBattleUiFeedback` 缺少候选选中反馈；
 - 固定按钮节点：交互层不创建节点，依赖外部按名称注入；
-- `setDragPreview`：文档已定义，需同步修改 `battle_interaction_api.hpp` 和渲染层实现；
 - 牌堆窗口直接调用 `pile()`：当前通过 `IDeckViewData` 适配器间接使用，若改为交互层直接调用需扩展状态与 `openDeck` 约定。

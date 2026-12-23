@@ -2,7 +2,7 @@
 
 #include "battle_service_api.hpp"
 
-#include "cocos2d.h"
+#include "2d/CCLayer.h"
 
 #include <cstdint>
 #include <memory>
@@ -189,6 +189,10 @@ public:
     /// @param prompt 当前选择请求副本。
     /// @note 交互层负责提交选择答案；渲染层负责展示弹窗与候选高亮。
     virtual void showChoicePrompt(const ChoicePrompt& prompt) = 0;
+
+    /// Highlight ChoiceOption_<id> by option ID. Empty clears all highlights.
+    /// Copy IDs if needed after return. hideChoicePrompt also clears highlights.
+    virtual void setChoiceSelection(const std::vector<EntityId>& selectedOptionIds) = 0;
 
     /// 隐藏选择请求弹窗。
     /// @note 提交选择或战斗结束后调用。
@@ -377,6 +381,9 @@ public:
     /// 构造：仅初始化指针，不创建节点。
     BattleInteractionLayer();
 
+    /// Cocos autoreleased factory for scene assembly.
+    static BattleInteractionLayer* create();
+
     /// 析构：释放 Impl；定义在 .cpp 中以隐藏 Impl 完整类型。
     ~BattleInteractionLayer() override;
 
@@ -413,6 +420,9 @@ public:
 
     /// 进入场景：通过输入感知模块注册鼠标/触摸监听。
     void onEnter() override;
+
+    /// Migrate listeners before Node releases the previous dispatcher.
+    void setEventDispatcher(cocos2d::EventDispatcher* dispatcher) override;
 
     /// 离开场景：注销监听、清理状态。
     void onExit() override;

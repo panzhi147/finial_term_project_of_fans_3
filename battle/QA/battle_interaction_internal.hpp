@@ -2,6 +2,11 @@
 
 #include "battle_interaction_api.hpp"
 
+#include "base/CCEventListenerMouse.h"
+#include "base/CCEventListenerTouch.h"
+#include "base/CCEventDispatcher.h"
+#include "base/CCEventMouse.h"
+#include "base/CCTouch.h"
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -120,6 +125,9 @@ private:
     cocos2d::EventListenerTouchOneByOne* touchListener_{nullptr};  ///< 触摸监听器。
     cocos2d::EventDispatcher* dispatcher_{nullptr};  ///< 注册监听时使用的分发器，非拥有。
     int activeTouchId_{-1};  ///< 当前活动手指 id，-1 表示无。
+    std::optional<unsigned int> detachedTouchFrame_;
+    cocos2d::Vec2 detachedTouchWorld_{};
+    bool mouseDown_{false};
     bool mouseEnabled_{true};  ///< 是否启用鼠标输入。
     bool touchEnabled_{true};  ///< 是否启用触摸输入。
 };
@@ -140,6 +148,7 @@ struct BattleInteractionLayer::Impl : public IBattleInputHandler {
 
     /// 注册鼠标/触摸监听。
     void attach();
+    void changeDispatcher(cocos2d::EventDispatcher* dispatcher);
 
     /// 注销鼠标/触摸监听。
     void detach();
@@ -213,6 +222,10 @@ struct BattleInteractionLayer::Impl : public IBattleInputHandler {
 
     // ---------- 选择请求 / 战利品 / 牌组 ----------
     void showPendingChoice();
+    void closeChoice();
+    void closeDeck();
+    void clearSessionUi();
+    bool synchronizePointer();
     void commitChoice(std::uint32_t requestId,
                       EntityId actor,
                       const std::vector<EntityId>& picks);
@@ -232,7 +245,7 @@ struct BattleInteractionLayer::Impl : public IBattleInputHandler {
     void validateAndSubmitIntent(const IntentRequest& intent);
     void handlePostSubmitStatus();
     void handleBattleFinished();
-    void handleReject(RejectReason reason);
+    void handleReject(RejectReason reason, ActionKind kind = ActionKind::EndTurn);
     void refreshInputEnabled();
     void resetInteractionState();
     void syncFromService();
@@ -255,6 +268,12 @@ private:
     /// 触摸牌组滑动增量缩放系数。
     static constexpr float kTouchScrollScale = 1.0f;
 
+    // A callback can replace the binding or leave the scene synchronously.
+    std::uint64_t generation_{0};
+    std::uint64_t bindingVersion_{0};
+    bool bound_{false};
+    bool reschedule_{false};
+    bool entered_{false};
     BattleInteractionLayer* owner_{nullptr};
     BattleService* service_{nullptr};
     IBattleLayoutQuery* layout_{nullptr};
