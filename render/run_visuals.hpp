@@ -20,6 +20,7 @@ inline std::vector<Entry> heroEntries(const HeroPresets& heroes) {
               [](const Entry& a, const Entry& b) { return a.id < b.id; });
     return entries;
 }
+std::vector<string> encyclopediaRows(const battle::ContentRegistry& db, const Appearance& look);
 Appearance battleAppearance(const battle::ContentRegistry& db, const HeroPresets& heroes);
 // 输入方先确认可见性，再于开窗、切换、战斗推进时调用。滚动不查询。
 inline void showPile(BattleRenderer& ui, const battle::BattleService* service, battle::EntityId actor,

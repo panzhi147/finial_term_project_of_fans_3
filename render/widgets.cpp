@@ -38,7 +38,7 @@ void frame(Node* p, Rect r, Color3B color, float t) {
 Sprite* art(Node* p, const string& key, Rect r, bool stretch) {
     if (key.empty())
         return nullptr;
-    const auto path = "images/" + key + ".png";
+    const auto path = "images/" + key + (key.size()>=4 && key.substr(key.size()-4)==".jpg" ? "" : ".png");
     if (!FileUtils::getInstance()->isFileExist(path))
         return nullptr;
     auto* s = Sprite::create(path);
