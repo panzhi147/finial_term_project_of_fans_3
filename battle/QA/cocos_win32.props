@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only for Cocos 3.17 and its bundled projects, never the QA library or tests. -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <!-- Match the engine's DLL export and narrowing policy for Spine/Recast. -->
+      <DisableSpecificWarnings Condition="'$(ProjectName)'!='libcocos2d'">4251;4244;4018;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <!-- Legacy generated Cocos Studio float defaults and deprecated GL overloads. -->
+      <DisableSpecificWarnings Condition="'$(ProjectName)'=='libcocos2d'">4305;4996;4101;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <Link>
+      <!-- Keep SAFESEH and release optimizations. libtiff requests edit-and-continue. -->
+      <AdditionalOptions>/IGNORE:4075 %(AdditionalOptions)</AdditionalOptions>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+      <IgnoreSpecificDefaultLibraries>LIBCMT.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
+      <TreatLinkerWarningAsErrors>true</TreatLinkerWarningAsErrors>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <!-- Vendor-only diagnostics. No changes to repository engine sources. -->
+    <ClCompile Update="..\PathConstraint.c">
+      <InlineFunctionExpansion>Disabled</InlineFunctionExpansion>
+    </ClCompile>
+    <ClCompile Update="..\..\external\poly2tri\sweep\sweep.cc">
+      <DisableSpecificWarnings>4834;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <ClCompile Update="..\..\external\flatbuffers\idl_parser.cpp">
+      <DisableSpecificWarnings>4858;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <ClCompile Update="..\..\external\xxhash\xxhash.c">
+      <DisableSpecificWarnings>4804;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+  </ItemGroup>
+</Project>
