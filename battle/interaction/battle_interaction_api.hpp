@@ -1,8 +1,8 @@
 #pragma once
 
-#include "battle_service_api.hpp"
+#include "spire/battle/battle_service_api.hpp"
 
-#include "cocos2d.h"
+#include "2d/CCLayer.h"
 
 #include <cstdint>
 #include <memory>
@@ -87,6 +87,9 @@ public:
     virtual std::optional<std::uint32_t> hitReward(
         const cocos2d::Vec2& world) const = 0;
 
+    /// 命中可查看的战斗牌堆。未命中或没有此控件时返回空值。
+    virtual std::optional<PileType> hitPile(const cocos2d::Vec2&) const { return {}; }
+
     /// 命中测试：鼠标世界坐标是否落在牌组窗口滚动区域内。
     /// @param world 鼠标世界坐标。
     /// @return true 表示滚轮事件应作用于牌组窗口。
@@ -131,8 +134,17 @@ public:
     virtual void moveDrag(const cocos2d::Vec2& world, EntityId hoverTarget,
                           bool legal) = 0;
 
+    /// 更新拖动目标预览。
+    /// @param preview 目标相关预览；无合法预览、不需要目标或目标离开时传
+    ///                std::nullopt。
+    /// @note 交互层在拖动需要目标的 PlayCard 并命中合法目标时调用
+    ///       BattleService::previewCard(actor, uid, target) 获取；
+    ///       预览仅用于显示，不扣费、不改变实际生命/状态。
+    ///       取消拖动、结束拖动、onExit、unbind 时应清空预览。
+    virtual void setDragPreview(std::optional<BattleCardView> preview) = 0;
+
     /// 结束拖动。
-    /// @note 渲染层应销毁拖动预览并清除目标高亮；
+    /// @note 渲染层应销毁拖动预览、清除目标高亮并清空目标预览；
     ///       鼠标抬起、取消拖动、onExit、unbind 时都要调用。
     virtual void endDrag() = 0;
 
@@ -166,8 +178,12 @@ public:
     /// @note 渲染层负责显示牌组窗口并将滚动位置重置到顶部。
     virtual void openDeck(const std::vector<BattleCardView>& cards) = 0;
 
-    /// 关闭牌组查看窗口。
-    /// @note 渲染层负责隐藏牌组窗口并清理滚动状态。
+    /// 显示战斗牌堆的副本。返回值表示是否成功打开查看窗口。
+    virtual bool presentPile(EntityId, PileType, const std::vector<BattleCardView>&) { return false; }
+    /// 处理牌组内的排序和预览控件。返回 true 时保留窗口。
+    virtual bool deckClick(cocos2d::Vec2) { return false; }
+
+    /// 关闭牌组查看窗口并清理滚动状态。
     virtual void closeDeck() = 0;
 
     /// 按滚轮增量滚动牌组窗口。
@@ -181,6 +197,10 @@ public:
     /// @note 交互层负责提交选择答案；渲染层负责展示弹窗与候选高亮。
     virtual void showChoicePrompt(const ChoicePrompt& prompt) = 0;
 
+    /// Highlight ChoiceOption_<id> by option ID. Empty clears all highlights.
+    /// Copy IDs if needed after return. hideChoicePrompt also clears highlights.
+    virtual void setChoiceSelection(const std::vector<EntityId>& selectedOptionIds) = 0;
+
     /// 隐藏选择请求弹窗。
     /// @note 提交选择或战斗结束后调用。
     virtual void hideChoicePrompt() = 0;
@@ -191,9 +211,11 @@ class IDeckViewData {
 public:
     virtual ~IDeckViewData() = default;
 
-    /// 获取当前用于牌组窗口展示的卡牌列表。
+    /// 获取当前用于牌组/牌堆窗口展示的卡牌列表。
     /// @return 卡牌视图列表，顺序即展示顺序。
-    /// @note 只读；每次打开牌组窗口时调用一次即可。
+    /// @note 只读；打开窗口、切换角色/牌堆页签或战斗推进后重新调用。
+    ///       当前交互层实现只调用本函数；若展示战斗内单个牌堆，由适配器
+    ///       保存当前角色与 PileType，并在内部调用 BattleService::pile() 后返回结果。
     virtual std::vector<BattleCardView> getDeckCards() const = 0;
 };
 
@@ -324,6 +346,9 @@ class IGameFlowHandler {
 public:
     virtual ~IGameFlowHandler() = default;
 
+    /// 查看本幕路线。战斗中只允许浏览。
+    virtual void onRouteRequested() {}
+
     /// 请求暂停当前战斗。
     virtual void onPauseRequested() = 0;
 
@@ -366,6 +391,9 @@ public:
     /// 构造：仅初始化指针，不创建节点。
     BattleInteractionLayer();
 
+    /// Cocos autoreleased factory for scene assembly.
+    static BattleInteractionLayer* create();
+
     /// 析构：释放 Impl；定义在 .cpp 中以隐藏 Impl 完整类型。
     ~BattleInteractionLayer() override;
 
@@ -373,7 +401,16 @@ public:
     bool init() override;
 
     /// 注入跨层依赖（全部非拥有）。
-    /// @param gameFlow 扩展预留的流程回调，可传 nullptr。
+    /// @param service       战斗服务，非拥有；由单局层创建。
+    /// @param layout        战斗布局命中查询。
+    /// @param feedback      交互视觉反馈。
+    /// @param deckData      牌组/牌堆数据适配器。
+    /// @param session       单局层流程回调。
+    /// @param rewardHandler 战利品选择接口；无战利品流程时可传 nullptr。
+    /// @param mapLayout     地图按钮命中查询；非地图界面可为 nullptr。
+    /// @param mapHandler    地图选择回调；非地图界面可为 nullptr。
+    /// @param events        UI 级交互事件接收者。
+    /// @param gameFlow      扩展预留的流程回调，可传 nullptr。
     void bind(BattleService* service,
               IBattleLayoutQuery* layout,
               IBattleUiFeedback* feedback,
@@ -391,8 +428,14 @@ public:
     /// 切换地图/战斗模式。
     void setMode(InteractionMode mode);
 
+    /// 暂停时释放当前按键和触摸状态，保留牌堆和选牌窗口。
+    void setInputSuspended(bool suspended);
+
     /// 进入场景：通过输入感知模块注册鼠标/触摸监听。
     void onEnter() override;
+
+    /// Migrate listeners before Node releases the previous dispatcher.
+    void setEventDispatcher(cocos2d::EventDispatcher* dispatcher) override;
 
     /// 离开场景：注销监听、清理状态。
     void onExit() override;
