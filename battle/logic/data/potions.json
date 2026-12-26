@@ -1,0 +1,12 @@
+[
+  {"id":"fire_potion","name":"火焰药水","rarity":"Common","target":"SingleEnemy","icon":"potion_fire","value":20,"desc":"对目标敌人造成 20 点伤害。","apiId":1},
+  {"id":"block_potion","name":"格挡药水","rarity":"Common","target":"Self","icon":"potion_block","value":12,"desc":"获得 12 点格挡。","apiId":2},
+  {"id":"strength_potion","name":"力量药水","rarity":"Common","target":"Self","icon":"potion_strength","value":2,"desc":"在本场战斗中获得 2 点力量。","apiId":3},
+  {"id":"dexterity_potion","name":"敏捷药水","rarity":"Common","target":"Self","icon":"potion_dexterity","value":2,"desc":"在本场战斗中获得 2 点敏捷。","apiId":4},
+  {"id":"weak_potion","name":"虚弱药水","rarity":"Common","target":"SingleEnemy","icon":"potion_weak","value":3,"desc":"给予目标敌人 3 层虚弱。","apiId":5},
+  {"id":"fear_potion","name":"恐惧药水","rarity":"Common","target":"SingleEnemy","icon":"potion_fear","value":3,"desc":"给予目标敌人 3 层易伤。","apiId":6},
+  {"id":"energy_potion","name":"能量药水","rarity":"Common","target":"Self","icon":"potion_energy","value":2,"desc":"获得 2 点能量。","apiId":7},
+  {"id":"swift_potion","name":"迅捷药水","rarity":"Common","target":"Self","icon":"potion_swift","value":3,"desc":"抽 3 张牌。","apiId":8},
+  {"id":"blood_potion","name":"鲜血药水","rarity":"Common","target":"Self","icon":"potion_blood","value":20,"desc":"回复最大生命值的 20%。","apiId":9},
+  {"id":"fairy_potion","name":"瓶中精灵","rarity":"Rare","target":"Passive","icon":"potion_fairy","value":30,"desc":"致命伤害时自动消耗，回复至 30% 最大生命。","apiId":10}
+]

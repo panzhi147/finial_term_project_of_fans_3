@@ -1,0 +1,6 @@
+[
+  {"id":"ironclad","name":"铁甲战士","heroClass":"Ironclad","maxHp":80,"maxEnergy":3,"sprite":"hero_ironclad","startingDeck":["strike_r","strike_r","strike_r","strike_r","strike_r","defend_r","defend_r","defend_r","defend_r","bash"],"startingRelics":["burning_blood"],"startingPotions":[]},
+  {"id":"silent","name":"静谧猎手","heroClass":"Silent","maxHp":70,"maxEnergy":3,"sprite":"hero_silent","startingDeck":["strike_g","strike_g","strike_g","strike_g","strike_g","defend_g","defend_g","defend_g","defend_g","defend_g","neutralize","survivor"],"startingRelics":["ring_of_the_snake"],"startingPotions":[]},
+  {"id":"necrobinder","name":"亡灵契约师","heroClass":"Necrobinder","maxHp":66,"maxEnergy":3,"sprite":"hero_necrobinder","startingDeck":["strike_n","strike_n","strike_n","strike_n","defend_n","defend_n","defend_n","defend_n","bodyguard","unleash"],"startingRelics":["bound_phylactery"],"startingPotions":[]},
+  {"id":"regent","name":"星穹摄政王","heroClass":"Regent","maxHp":75,"maxEnergy":3,"sprite":"hero_regent","startingDeck":["strike_reg","strike_reg","strike_reg","strike_reg","defend_reg","defend_reg","defend_reg","defend_reg","venerate","falling_star"],"startingRelics":["crown_of_stars"],"startingPotions":[]}
+]

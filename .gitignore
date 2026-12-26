@@ -1,0 +1,6 @@
+/build/
+/out/
+/.vs/
+**/__pycache__/
+*.vcxproj.user
+/qa-profile/
