@@ -1,6 +1,7 @@
 //单局层
 
 #include "match.hpp"
+#include "run/logic/core/model/CardOffers.h"
 #include <algorithm>
 #include <iomanip>
 #include <istream>
@@ -10,6 +11,14 @@
 
 namespace spire {
 using namespace battle;
+
+Page Match::page() const {
+    if (failed_) return Page::Error;
+    if (abandoned_) return Page::Abandoned;
+    if (run_.ended()) return Page::Result;
+    if (run_.awaitingReward()) return Page::Reward;
+    return run_.inBattle() ? Page::Battle : Page::Route;
+}
 
 /*
     Match 创建单局对象。
@@ -23,10 +32,10 @@ Match::Match(const ContentRegistry &content, const EffectLibrary &effects, Match
 {
 	// 初始副本用于回放，战斗和领奖只修改 RunSession 中的队伍。
 	if (config_.party.empty()) {
-		page_ = Page::Error;
+		failed_ = true;
 		reject("初始队伍不能为空");
 	} else if (!config_.chapter && !begin(config_.encounter)) {
-		page_ = Page::Error;
+		failed_ = true;
 	}
 }
 
@@ -36,7 +45,7 @@ Match::Match(const ContentRegistry &content, const EffectLibrary &effects, Match
 */
 std::array<EncounterId, 2> Match::routes() const
 {
-	if (stage_ == 0)
+	if (stage() == 0)
 		return config_.seed % 2 ? std::array<EncounterId, 2>{1, 2} : std::array<EncounterId, 2>{2, 1};
 	return {static_cast<EncounterId>((config_.seed / 3) % 2 + 1), 4};
 }
@@ -47,8 +56,46 @@ std::array<EncounterId, 2> Match::routes() const
 */
 std::array<CardId, 3> Match::prizes() const
 {
-	return (config_.seed + stage_) % 2 ? std::array<CardId, 3>{6, 7, 8}
-	                                   : std::array<CardId, 3>{6, 10, 11};
+    // Legacy callers display the next unclaimed member's offers.
+    for (std::size_t i = 0; i < party().size(); ++i)
+        if (!claimed_[i]) return prizesFor(party()[i].character.id);
+    return {};
+}
+
+/*
+    prizesFor 按角色职业和队伍人数筛选奖励牌。
+    -actor   领奖角色的实体 ID。
+    返回 三个卡牌定义 ID，角色无效或候选不足时空位为 0。
+*/
+std::array<CardId, 3> Match::prizesFor(EntityId actor) const
+{
+    const auto index = playerIndex(actor);
+    if (index == party().size()) return {};
+    const auto& hero = party()[index].character.heroClass;
+    std::vector<CardId> pool;
+    for (const auto& card : content_.cards) {
+        if (card.id && offers::eligible(card, hero, party().size() > 1)) pool.push_back(card.id);
+    }
+    if (pool.empty()) return {};
+    std::sort(pool.begin(), pool.end());
+    pool.erase(std::unique(pool.begin(), pool.end()), pool.end());
+
+    // Preserve valid RUN2 choices at their original indices. Replace only
+    // ineligible entries, deterministically, without advancing combat RNG.
+    const auto key = config_.seed + stage();
+    auto result = key % 2 ? std::array<CardId, 3>{6, 7, 8} : std::array<CardId, 3>{6, 10, 11};
+    for (auto& id : result) {
+        auto it = std::lower_bound(pool.begin(), pool.end(), id);
+        if (it == pool.end() || *it != id) id = 0;
+        else pool.erase(it);
+    }
+    for (auto& id : result) {
+        if (id || pool.empty()) continue;
+        const auto pick = (key + actor) % pool.size();
+        id = pool[pick];
+        pool.erase(pool.begin() + pick);
+    }
+    return result;
 }
 
 /*
@@ -88,12 +135,11 @@ bool Match::begin(EncounterId encounter)
 								   [&](const auto &r) { return r.id == encounter; });
 	if (room == rooms.end() || encounter == kNoEncounter)
 		return reject("遭遇编号无效");
-	BattleConfig config{config_.seed + std::uint64_t(stage_) * 9137, room->act,
-						static_cast<std::uint16_t>(stage_ + 1), room->room, encounter};
+	BattleConfig config{config_.seed + std::uint64_t(stage()) * 9137, room->act,
+						static_cast<std::uint16_t>(stage() + 1), room->room, encounter};
 	if (!run_.startBattle(config, !config_.chapter || room->room == RoomType::Boss))
 		return reject(run_.startError());
 	// 即使构造后战斗已结束，也要等场景完成收尾再结算。
-	page_ = Page::Battle;
 	return true;
 }
 
@@ -116,13 +162,13 @@ bool Match::reject(std::string reason)
 */
 bool Match::apply(Command c)
 {
-	if (page_ == Page::Error)
+	if (page() == Page::Error)
 		return false;
 	if (c.actor == kNoEntity || playerIndex(c.actor) == party().size())
 		return reject("该玩家不在房间内");
 
 	error_.clear();
-	if (page_ == Page::Route && c.type == CommandType::Route) {
+	if (page() == Page::Route && c.type == CommandType::Route) {
 		if (c.actor != party().front().character.id)
 			return reject("只有队首角色可以选择路线");
 		const auto choices = routes();
@@ -130,7 +176,7 @@ bool Match::apply(Command c)
 			return reject("路线不存在");
 		if (!begin(choices[c.value]))
 			return false;
-	} else if (page_ == Page::Reward && c.type == CommandType::Reward) {
+	} else if (page() == Page::Reward && c.type == CommandType::Reward) {
 		if (!reward(c.actor, c.value))
 			return false;
 	} else {
@@ -150,7 +196,8 @@ bool Match::apply(Command c)
 bool Match::reward(EntityId actor, std::uint32_t index)
 {
 	const auto i = playerIndex(actor);
-	if (i == party().size() || index >= prizes().size() || claimed_[i])
+	const auto choices = prizesFor(actor);
+    if (i == party().size() || index >= choices.size() || !choices[index] || claimed_[i])
 		return reject("本次奖励已领取或无效");
 	const auto &playerData = party()[i].character;
 	// 外部队伍的卡牌编号没有固定区间，奖励牌不能与任一队员的牌重复。
@@ -165,28 +212,27 @@ bool Match::reward(EntityId actor, std::uint32_t index)
 	const int heal = std::min(23, playerData.maxHp - playerData.hp);
 	using Delta = RunDelta::Kind;
 	std::vector<RunDelta> deltas{
-	    {Delta::AddCard, actor, 0, 0, {rewardUid, prizes()[index]}},
+	    {Delta::AddCard, actor, 0, 0, {rewardUid, choices[index]}},
 	    {Delta::Hp, actor, playerData.hp + heal}};
-	if (stage_ == 0)
+	if (stage() == 0)
 		deltas.push_back({Delta::AddRelic, actor, 3});
 	if (!run_.applyRoomDeltas(deltas))
 		return reject("奖励结算失败");
 	claimed_[i] = true;
 	// 等所有角色领完奖励再推进关卡，第二场领奖后直接进入首领战。
 	if (std::all_of(claimed_.begin(), claimed_.end(), [](bool value) { return value; })) {
-		++stage_;
-		page_ = Page::Route;
-		if (stage_ == 2) {
+		run_.advanceRoute();
+		if (stage() == 2) {
 			// 第一幕首领由内容库决定，不再假定 3 号遭遇是首领。
 			const auto &rooms = content_.encounters;
 			const auto boss = std::find_if(rooms.begin(), rooms.end(), [](const auto &r) {
 				return r.act == 1 && r.room == RoomType::Boss;
 			});
 			if (boss == rooms.end()) {
-				page_ = Page::Error;
+				failed_ = true;
 				reject("第一幕缺少首领遭遇");
 			} else if (!begin(boss->id)) {
-				page_ = Page::Error;
+				failed_ = true;
 			}
 		}
 	}
@@ -221,7 +267,7 @@ run::Settlement Match::finishBattle()
 	const BattleOutcome outcome = service->outcome();
 	const auto result = run_.settle();
 	if (result != run::Settlement::Applied) {
-		page_ = Page::Error;
+		failed_ = true;
 		error_ = "战斗结算数据无效";
 		return result;
 	}
@@ -230,7 +276,6 @@ run::Settlement Match::finishBattle()
 	victory_ = outcome.victory;
 	stats_ = outcome.stats;
 	error_.clear();
-	page_ = run_.ended() ? Page::Result : Page::Reward;
 	std::fill(claimed_.begin(), claimed_.end(), false);
 	return result;
 }
@@ -243,7 +288,7 @@ bool Match::abandonBattle()
 {
 	if (!run_.abandonBattle())
 		return false;
-	page_ = Page::Abandoned;
+	abandoned_ = true;
 	error_.clear();
 	return true;
 }
@@ -265,7 +310,7 @@ void Match::subscribe(run::RunSession::Listener listener)
 */
 bool Match::writeReplay(std::ostream &out) const
 {
-	if (page_ == Page::Battle || page_ == Page::Error || page_ == Page::Abandoned)
+	if (page() == Page::Battle || page() == Page::Error || page() == Page::Abandoned)
 		return false;
 	out << "RUN2 " << config_.seed << ' ' << config_.chapter << ' ' << config_.encounter << ' '
 	    << config_.party.size() << ' ' << history_.size() << ' '
@@ -286,6 +331,15 @@ bool Match::writeReplay(std::ostream &out) const
 	}
 	for (const auto &c : history_)
 		out << static_cast<int>(c.type) << ' ' << c.actor << ' ' << c.value << '\n';
+	// Optional trailer keeps unmodified RUN2 files readable. Scope UIDs by owner.
+	for (const auto& member : config_.party) {
+		for (const auto& card : member.character.deck) {
+			if (!card.minPick && !card.maxPick) continue;
+			if (!card.minPick || !card.maxPick || *card.minPick < 0 || *card.minPick > *card.maxPick) return false;
+			out << "PICKS " << member.character.id << ' ' << card.uid << ' '
+			    << *card.minPick << ' ' << *card.maxPick << '\n';
+		}
+	}
 	return static_cast<bool>(out);
 }
 
@@ -356,8 +410,21 @@ bool Match::readReplay(std::istream &in, MatchConfig &config, std::vector<Comman
 		c.type = static_cast<CommandType>(type);
 	}
 	std::string trailing;
-	if (in >> trailing)
-		return false;
+	while (in >> trailing) {
+		EntityId owner{};
+		std::uint32_t uid{};
+		int low{}, high{};
+		if (trailing != "PICKS" || !(in >> owner >> uid >> low >> high) || low < 0 || high < low) return false;
+		auto person = std::find_if(next.party.begin(), next.party.end(),
+		    [owner](const auto& m) { return m.character.id == owner; });
+		if (person == next.party.end()) return false;
+		auto& deck = person->character.deck;
+		auto card = std::find_if(deck.begin(), deck.end(), [uid](const auto& c) { return c.uid == uid; });
+		if (card == deck.end() || card->minPick) return false;
+		card->minPick = low;
+		card->maxPick = high;
+	}
+	if (!in.eof()) return false;
 	config = std::move(next);
 	commands = std::move(list);
 	return true;

@@ -7,13 +7,10 @@
 #include <optional>
 #include <vector>
 
+#include "RunPlayer.hpp"
+namespace spire { class RunState; }
 namespace spire::run {
 namespace b = spire::battle;
-
-// 角色的跨战斗数据。金币只保存在 character.gold 中。
-struct RunPlayer {
-	b::PlayerSnapshot character;
-};
 
 enum class RunEventType {
 	BattleWon, // 本场战斗胜利
@@ -54,12 +51,32 @@ public:
 	    party 查看当前队伍。
 	    返回 队伍的只读引用，手动结算期间可能包含待确认的修改。
 	*/
-	const std::vector<RunPlayer> &party() const { return party_; }
+	const std::vector<RunPlayer> &party() const;
+    ~RunSession();
+    RunSession(RunSession&&) noexcept;
+    /*
+        stage 读取当前路线进度。
+        返回 当前楼层编号。
+    */
+    int stage() const;
+    /*
+        advanceRoute 在奖励阶段推进一层并返回地图，其他阶段不处理。
+    */
+    void advanceRoute();
+    /*
+        awaitingReward 判断当前是否处于战后奖励阶段。
+    */
+    bool awaitingReward() const;
+    /*
+        inBattle 检查当前是否持有战斗服务。
+        返回 持有服务时为 true，战斗可能已结束。
+    */
+    bool inBattle() const;
 	/*
 	    ended 判断整局冒险是否结束。
 	    返回 战败或赢下标记为最终战的战斗后为 true，其余情况为 false。
 	*/
-	bool ended() const { return ended_; }
+	bool ended() const;
 
 	// 构建输入
 	/*
@@ -92,7 +109,7 @@ public:
 	    返回 当前服务的指针，无服务时返回 nullptr。
 	        结算成功或放弃战斗后，借出的指针失效。
 	*/
-	b::BattleService *battle() { return service_.get(); }
+	b::BattleService *battle();
 
 	// 放弃
 	/*
@@ -158,7 +175,7 @@ private:
 	*/
 	void rollbackSettlement();
 
-	std::vector<RunPlayer> party_;
+	std::unique_ptr<RunState> state_;
 	const b::ContentRegistry &content_;
 	const b::EffectLibrary &effects_;
 	b::BattleConfig config_{};
@@ -166,9 +183,7 @@ private:
 	bool endsRunOnVictory_{};
 	std::optional<std::vector<RunPlayer>> beforeApply_;
 	bool invalidDelta_{};
-	bool ended_{};
 	bool publishing_{};
-	std::unique_ptr<b::BattleService> service_;
 	std::vector<std::shared_ptr<Listener>> listeners_;
 };
 } // namespace spire::run
