@@ -1,14 +1,29 @@
-# 单局层接入说明
+# 单局逻辑层与全局逻辑层
 
-[单局层 API 参考](run-layer-api.md) · [单局层行为指南](run-layer-behavior-guide.md) · [配套战斗层 API](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle-layer-api.md)
+## 新版入口
 
-[分工文档第 3 节](team-responsibilities.md)规定战斗服务的所有权和事件读取顺序。[行为指导书第 3 节](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle-layer-behavior-guide.md)说明输入、结算与重演。
+| 模块 | 入口 | 用途 |
+| --- | --- | --- |
+| 单局流程 | [RunState](run/logic/core/model/RunState.h) | 初始化角色，生成地图，进入房间，结算战斗并推进章节 |
+| 房间规则 | [model](run/logic/core/model) | 事件、商店、营火、奖励、牌组与物品管理 |
+| 单局存档 | [SaveManager](run/logic/core/model/SaveManager.h) | 读写单人冒险的 JSON 存档 |
+| 联机 | [multiplayer](run/logic/core/multiplayer) | 处理主机指令、地图投票、遗物分配和状态同步 |
+| 全局会话 | [GameSession](global/logic/GameSession.h) | 持有单局状态，管理设置、存档和网络连接 |
+| 快照战斗 | [Match](run/logic/match.hpp) 和 [RunSession](run/logic/run_session.hpp) | 按队伍快照开战，回写增量，记录 RUN2 路线和奖励选择 |
 
-## 文件与依赖
+应用继承 `GameSession`，实现 `saveFilePath()` 和 `settingsFilePath()`。通过 `run()` 访问同一份单局状态。继续冒险时调用 `restoreAdventure()`，它会在读档后恢复房间。联机时跳过单人存档的写入和删除。
 
-- `run_session.hpp / .cpp` 管理跨房间队伍、战斗服务、增量回写和结算通知。
-- `src/match.hpp / .cpp` 管理路线、房间、奖励和整局状态。单局层不依赖本地 `content.hpp`。
-- 调用方传入同一版本的 `ContentRegistry`、`EffectLibrary` 和 `MatchConfig`。两个库须比单局对象活得更久。初始队伍按出战顺序放进 `config.party`，角色 ID 唯一且非零。
+`Match` 通过 `RunSession` 持有独立的 `RunState`。同一场战斗只使用一条结算路径，避免同时调用 `Match::finishBattle()` 和 `RunState::finishCombat()`。RUN2 只记录快照模式的部分操作，继续游戏使用 JSON 存档。
+
+## 工程依赖
+
+使用 C++17，将仓库根目录加入头文件搜索路径，按完整工程配置提供 `core/`、`shared/`、`spire/battle/` 和 `json/`。编译 `run/logic`、`global/logic` 及其子目录中的实现文件，并配套使用同版的战斗、网络和公共模块。本分支不含完整的独立构建环境。
+
+## Match 快照模式
+
+[接口参考](run-layer-api.md) · [行为指南](run-layer-behavior-guide.md) · [团队分工](team-responsibilities.md)
+
+以下流程仅适用于快照模式。调用方提供 `ContentRegistry`、`EffectLibrary` 和 `MatchConfig`，两个库的生命周期覆盖整局。
 
 ## 一场战斗
 
@@ -26,12 +41,3 @@
 `writeReplay` 和 `readReplay` 使用 RUN2，记录初始队伍、种子、模式、版本及选路、领奖操作。读取时由调用方核对内容版本和规则版本。战斗中禁止写入。完整重演还需外部提供战斗行动与选择记录。旧 RUN1、LIGHT1、LIGHT2 文件不兼容。
 
 示例前两场从 1、2、4 号遭遇选路，第三场从内容库中选择第一幕的第一个首领。奖励牌池、回复量与首场遗物是示例规则。加载方须保证对应定义存在。
-
-本地使用 MSVC C++17、Win32 x86 验证。使用 battle_layer 提交 be1cbc1 的 battle/logic/include 和 spire_battle 静态库，内容从同一版本的 data 目录加载。请勿把旧的同名头文件放在官方路径之前。
-
-## 官方战斗层接入
-
-1. 使用 ContentLoader::loadFromDirectory 加载内容和预设，使用 buildSnapshotFromPreset 创建角色。将快照中的每个角色放入 RunPlayer::character。
-2. 金币只读写 character.gold。Gold 增量是有符号变化量，药水增量按槽位更新，RelicCounter 写入新的计数。卡牌编号在所属角色的牌组内唯一。
-3. RunSession 通过 BattleService::tryCreate 创建战斗，失败时读取 startError()。战斗交互层的 notifyBattleFinished 只表示逻辑结束，仍须等待渲染收尾和解除绑定。
-4. 编译 run_session.cpp 和 src/match.cpp 时把 battle/logic/include 加入搜索路径，并链接同版本的 spire_battle。不要链接旧版 src/battle.cpp 或 src/content.cpp。

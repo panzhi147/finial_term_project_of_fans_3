@@ -1,5 +1,7 @@
 # 单局层行为指南
 
+> 本文保留原有 Match 快照模式的约定。新版单局、全局会话和工程依赖见 [接入说明](README.md)。
+
 [API 参考](run-layer-api.md) · [团队分工](team-responsibilities.md) · [配套战斗层行为指南](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle-layer-behavior-guide.md)
 
 ## 1. 通用约定
@@ -48,7 +50,7 @@ flowchart TD
 下面的函数由宿主在逻辑线程调用。两个布尔参数由宿主维护，分别表示收尾已完成或已跳过，以及交互和渲染均已解除引用。每次进入新房间要重置标记，并撤销旧房间的延迟回调。
 
 ```cpp
-#include "src/match.hpp"
+#include "run/logic/match.hpp"
 
 void leaveRoom(spire::Match &match, bool playbackDone, bool detached)
 {

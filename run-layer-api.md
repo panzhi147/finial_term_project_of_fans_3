@@ -1,6 +1,8 @@
 # 单局层 API 参考
 
-[接入说明](README.md) · [行为指南](run-layer-behavior-guide.md) · [Match 声明](src/match.hpp) · [RunSession 声明](run_session.hpp)
+> 本文保留原有 Match 快照模式的约定。新版单局、全局会话和工程依赖见 [接入说明](README.md)。
+
+[接入说明](README.md) · [行为指南](run-layer-behavior-guide.md) · [Match 声明](run/logic/match.hpp) · [RunSession 声明](run/logic/run_session.hpp)
 
 适用范围为 C++17 单局层提交 `eba4d30`，配套 [battle_layer 的公共接口](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle/logic/include/spire/battle/battle_service_api.hpp) 与 [数据类型](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle/logic/include/spire/battle/battle_layer_api.hpp)。以下约定以这两个版本为准。
 
@@ -8,10 +10,10 @@
 
 场景持有一个 `spire::Match`。它内部的 `spire::run::RunSession` 管理队伍、战斗服务和结果回写。使用 Match 时不要再为同一房间创建第二个 RunSession。所有操作在同一逻辑线程执行。
 
-工程编译 `run_session.cpp` 和 `src/match.cpp`，包含目录指向仓库根目录及战斗分支的 `battle/logic/include`，链接同一版本的 `spire_battle`。应用启动时用 [ContentLoader](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle/logic/include/spire/battle/content_loader.hpp) 加载数据。两个库由调用方持有，生命周期覆盖整局。
+完整工程的编译依赖见 [工程依赖](README.md#工程依赖)。
 
 ```cpp
-#include "src/match.hpp"
+#include "run/logic/match.hpp"
 #include <spire/battle/content_loader.hpp>
 #include <memory>
 #include <utility>
