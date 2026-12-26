@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "run/rendering/route_map.hpp"
 #include "2d/CCClippingRectangleNode.h"
 #include <algorithm>
@@ -348,17 +349,20 @@ bool RouteMap::beginMark(Vec2 world) {
         if (toolBox(i).containsPoint(local)) {
             hoverAt({});
             if (i == 2) {
+                journal::write("【地图】清空标记");
                 setDrawing({});
                 tool = Tool::None;
             } else {
                 Tool next = i == 0 ? Tool::Pen : Tool::Eraser;
                 tool = tool == next ? Tool::None : next;
+                journal::view(tool == Tool::None ? "关闭标记工具" : tool == Tool::Pen ? "选择画笔" : "选择橡皮擦");
             }
             drawTools();
             return true;
         }
     if (tool == Tool::None || !viewport.containsPoint(local))
         return false;
+    journal::write(tool == Tool::Pen ? "【地图】添加标记" : "【地图】擦除标记");
     marking = true;
     moveMark(world);
     return true;

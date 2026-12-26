@@ -12,6 +12,7 @@ class Playback final {
     ~Playback();
     // true 为正在演出，false 为最新视图已显示。由宿主转发给 B-I、R-L。
     std::function<void(bool)> onPlaying;
+    std::function<void(const std::vector<battle::BattleEvent>&)> onBatch;
     std::function<void(Node*, float)> onShake;
     float speed = 1.f, volume = .55f;
     // 若宿主已取走事件，使用此入口传递同一批次的快照和事件。

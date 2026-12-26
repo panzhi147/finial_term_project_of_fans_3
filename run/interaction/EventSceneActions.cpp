@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "run/interaction/RoomActions.h"
 #include "run/rendering/scenes/EventScene.h"
 #include "run/logic/core/model/EventModel.h"
@@ -17,6 +18,8 @@ void EventScene::finishEvent(RunState& run, TopHudBar* hud, cocos2d::Label* body
     body->setString(summary);
     continueBtn->setVisible(true);
     run.setEventResolved(true, summary);
+    journal::write("【事件】玩家1 结果：" + summary);
+    journal::snapshot(run);
     SceneNavigator::instance().saveRun();
 }
 
@@ -27,7 +30,11 @@ void EventScene::chooseEvent(RunState& run, const EventChoiceDef& ch, std::funct
         return;
     }
     const auto res = EventModel::applyChoice(run, ch);
+    journal::write("【事件】玩家1 选择选项：" + ch.label);
     if (!run.player().isAlive()) {
+        journal::write("【事件】玩家1 结果：" + res.summaryText);
+        journal::snapshot(run);
+        journal::finish(run);
         SceneNavigator::instance().gotoGameOver(false);
         return;
     }

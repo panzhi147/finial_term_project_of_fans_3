@@ -232,6 +232,8 @@ std::string SaveManager::serializeToJson(const RunState& run) {
 
     w.Key("stats");
     w.StartObject();
+    w.Key("cardsPlayed"); w.Int(run.stats().cardsPlayed);
+    w.Key("goldEarned"); w.Int(run.stats().goldEarned);
     w.Key("monstersSlain"); w.Int(run.stats().monstersSlain);
     w.Key("elitesSlain"); w.Int(run.stats().elitesSlain);
     w.Key("totalDamageDealt"); w.Int(run.stats().totalDamageDealt);
@@ -520,6 +522,8 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
 
     if (doc.HasMember("stats") && doc["stats"].IsObject()) {
         const auto& st = doc["stats"];
+        outRun.stats().cardsPlayed = st.HasMember("cardsPlayed") && st["cardsPlayed"].IsInt() ? st["cardsPlayed"].GetInt() : 0;
+        outRun.stats().goldEarned = st.HasMember("goldEarned") && st["goldEarned"].IsInt() ? st["goldEarned"].GetInt() : 0;
         if (st.HasMember("monstersSlain") && st["monstersSlain"].IsInt()) outRun.stats().monstersSlain = st["monstersSlain"].GetInt();
         if (st.HasMember("elitesSlain") && st["elitesSlain"].IsInt()) outRun.stats().elitesSlain = st["elitesSlain"].GetInt();
         if (st.HasMember("totalDamageDealt") && st["totalDamageDealt"].IsInt()) outRun.stats().totalDamageDealt = st["totalDamageDealt"].GetInt();

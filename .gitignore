@@ -4,3 +4,4 @@
 **/__pycache__/
 *.vcxproj.user
 /qa-profile/
+/file_of_project/

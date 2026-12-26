@@ -219,7 +219,10 @@ struct BattleInteractionLayer::Impl : public IBattleInputHandler {
     void beginDrag(const ActionOption& option);
     void updateDrag(const cocos2d::Vec2& worldPos);
     void finishDrag(EntityId target);
-    void cancelDrag();
+    void cancelDrag(bool cancelled = true);
+    std::string choiceNames() const;
+    std::string selectedName_;
+    EntityId previewedTarget_ = kNoEntity;
 
     // ---------- 选择请求 / 战利品 / 牌组 ----------
     void showPendingChoice();
@@ -246,7 +249,9 @@ struct BattleInteractionLayer::Impl : public IBattleInputHandler {
     void validateAndSubmitIntent(const IntentRequest& intent);
     void handlePostSubmitStatus();
     void handleBattleFinished();
-    void handleReject(RejectReason reason, ActionKind kind = ActionKind::EndTurn);
+    void handleReject(RejectReason reason, ActionKind kind = ActionKind::EndTurn,
+                      const std::string& item = {});
+    std::string itemName(EntityId actor, ActionKind kind, std::uint32_t uid) const;
     void refreshInputEnabled();
     void resetInteractionState();
     void syncFromService();

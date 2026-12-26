@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "global/rendering/scenes/TitleScene.h"
 #include "core/generic/Random.h"
 #include "core/model/ContentDatabase.h"
@@ -34,6 +35,7 @@ void TitleScene::beginRun() {
 }
 
 void TitleScene::openLobby() {
+    journal::view("进入联机大厅");
     SceneNavigator::instance().gotoMultiplayerLobby();
 }
 
@@ -56,11 +58,13 @@ void TitleScene::openSettings() {
 }
 
 void TitleScene::quitGame() {
+    journal::write("【标题】关闭游戏");
     Director::getInstance()->end();
 }
 
 void TitleScene::rerollSeed() {
     seed_ = (seed_ * 6364136223846793005ULL + 1442695040888963407ULL) & 0xFFFFFFFFULL;
+    journal::write("【标题】随机种子：" + std::to_string(seed_));
     customSeedInput_.clear();
     if (seedField_) {
         seedField_->setText("");

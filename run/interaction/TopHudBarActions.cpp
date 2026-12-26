@@ -1,3 +1,4 @@
+#include "run/interaction/RoomJournal.h"
 #include "run/rendering/ui/TopHudBar.h"
 #include "core/model/ContentDatabase.h"
 #include "core/model/Potion.h"
@@ -12,8 +13,10 @@ namespace spire {
 void TopHudBar::openMap(float x) {
     hidePotionPopup();
     if (onMapClicked_) {
+        journal::view("查看地图");
         onMapClicked_();
     } else {
+        journal::view("查看地图提示");
         showTooltip("完成当前房间后即可返回地图", x);
     }
 }
@@ -51,15 +54,19 @@ void TopHudBar::usePotion(int slot, const PotionDef* def) {
             SceneNavigator::instance().submitGameCommand(cmd);
             hidePotionPopup();
         } else if (PotionExecutor::useOutsideCombat(*run_, slot)) {
+            rooms::recordResult(*run_, "【使用药水】玩家1 " + def->name);
             hidePotionPopup();
             SceneNavigator::instance().saveRun();
             refresh();
+        } else {
+            journal::write("【操作失败】使用药水：" + def->name);
         }
     }
 }
 
 void TopHudBar::discardPotion(int slot) {
     if (!run_) return;
+    const auto name = rooms::potionAt(*run_, slot);
     if (run_->isMultiplayer()) {
         GameCommand cmd;
         cmd.type = CoopCommandType::DiscardPotion;
@@ -67,10 +74,13 @@ void TopHudBar::discardPotion(int slot) {
         SceneNavigator::instance().submitGameCommand(cmd);
         hidePotionPopup();
     } else if (run_->discardPotion(slot)) {
+        rooms::recordResult(*run_, "【丢弃药水】" + name);
         hidePotionPopup();
         SceneNavigator::instance().saveRun();
         refresh();
         if (onPotionDiscarded_) onPotionDiscarded_();
+    } else {
+        journal::write("【操作失败】丢弃药水：" + name);
     }
 }
 
@@ -81,6 +91,7 @@ void TopHudBar::selectPotion(int i) {
 void TopHudBar::previousRelics() {
     if (relicPage_ > 0) {
         --relicPage_;
+        journal::view("查看遗物：第" + std::to_string(relicPage_ + 1) + "页");
         refresh();
     }
 }
@@ -88,6 +99,7 @@ void TopHudBar::previousRelics() {
 void TopHudBar::nextRelics() {
     if (relicPage_ + 1 < relicTotalPages_) {
         ++relicPage_;
+        journal::view("查看遗物：第" + std::to_string(relicPage_ + 1) + "页");
         refresh();
     }
 }

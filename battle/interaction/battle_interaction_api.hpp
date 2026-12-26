@@ -103,6 +103,9 @@ class IBattleUiFeedback {
 public:
     virtual ~IBattleUiFeedback() = default;
 
+    virtual std::string displayText(const std::string& key) const { return key; }
+    virtual std::string entityName(EntityId id) const { return std::to_string(id); }
+
     /// 更新鼠标停留角色。
     /// @param actor   鼠标停留的角色 id；移出时传 kNoEntity。
     /// @param options 该角色当前合法动作列表；actor 为 kNoEntity 时为空。
@@ -223,6 +226,7 @@ public:
 class IBattleSessionFlow {
 public:
     virtual ~IBattleSessionFlow() = default;
+    virtual bool networked() const { return false; }
 
     /// 请求放弃当前战斗。
     /// @note 单局层收到后销毁 BattleService；不产生 outcome，不发布结算事件。

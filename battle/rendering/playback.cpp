@@ -15,6 +15,7 @@ Playback::~Playback() {
 void Playback::tick(BattleService& service, float dt, bool skip) {
     // 唯一消费点。外部每次场景更新只调用一次；跳过也要清空本帧的事件。
     auto batch = service.pollEvents();
+    if (onBatch && !batch.empty()) onBatch(batch);
     tick(service.view(), batch, dt, skip);
 }
 void Playback::tick(const BattleView& view, const std::vector<BattleEvent>& batch, float dt, bool skip) {

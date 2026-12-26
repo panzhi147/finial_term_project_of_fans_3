@@ -13,6 +13,7 @@ namespace spire {
 class PauseMenuOverlay : public cocos2d::Node {
 public:
     static PauseMenuOverlay* create(bool inRunMode, std::function<void()> onClosed = nullptr);
+    void logClose() const;
     bool init(bool inRunMode, std::function<void()> onClosed);
 
 private:

@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "run/rendering/ui/DeckViewerOverlay.h"
 #include "run/rendering/ui/CardNode.h"
 #include "global/rendering/ui/UiTheme.h"
@@ -31,6 +32,8 @@ bool DeckViewerOverlay::init(const std::string& title,
                              std::function<void()> onClose) {
     if (!Node::init()) return false;
     setContentSize(Size(theme::kDesignW, theme::kDesignH));
+
+    journal::view(title == "当前牌组" ? "查看牌组" : "查看" + title);
 
     // Modal blocker layer
     auto* blocker = LayerColor::create(Color4B(8, 10, 16, 224), theme::kDesignW, theme::kDesignH);
@@ -92,6 +95,7 @@ bool DeckViewerOverlay::init(const std::string& title,
                     showCardConfirmDetail(cardCopy, mode, onPick);
                     return;
                 }
+                journal::write("选择移除卡牌：" + cardCopy.displayName() + "；");
                 auto cb = onPick;
                 removeFromParent();
                 if (cb) cb(uid);
@@ -106,7 +110,8 @@ bool DeckViewerOverlay::init(const std::string& title,
         scroll->addChild(emptyLbl, 2);
     }
 
-    auto* closeBtn = UiTheme::makeButton(mode == DeckViewerMode::ViewOnly ? "关闭" : "取消", Size(160.0f, 46.0f), [this, onClose]() {
+    auto* closeBtn = UiTheme::makeButton(mode == DeckViewerMode::ViewOnly ? "关闭" : "取消", Size(160.0f, 46.0f), [this, onClose, title]() {
+        journal::view(title == "当前牌组" ? "关闭牌组" : "关闭" + title);
         auto cb = onClose;
         removeFromParent();
         if (cb) cb();
@@ -296,6 +301,8 @@ void DeckViewerOverlay::showCardConfirmDetail(const CardInstance& card,
     modal->addChild(panel, 1);
 
     const bool isUpgrade = (mode == DeckViewerMode::PickToUpgrade);
+    const auto action = (isUpgrade ? "升级卡牌：" : "蜕变卡牌：") + card.displayName() + "；";
+    journal::write("选择" + action);
     auto* hdr = UiTheme::makeLabel(
         isUpgrade ? "确认升级此卡牌" : "确认蜕变此卡牌",
         30.0f,
@@ -377,7 +384,8 @@ void DeckViewerOverlay::showCardConfirmDetail(const CardInstance& card,
     modal->addChild(detailLbl, 3);
 
     const CardInstanceId uid = card.uid;
-    auto* confirmBtn = UiTheme::makeButton(isUpgrade ? "确认升级" : "确认蜕变", Size(210.0f, 48.0f), [this, uid, onPick]() {
+    auto* confirmBtn = UiTheme::makeButton(isUpgrade ? "确认升级" : "确认蜕变", Size(210.0f, 48.0f), [this, uid, onPick, action]() {
+        journal::write("确认" + action);
         auto cb = onPick;
         removeFromParent();
         if (cb) cb(uid);
@@ -385,7 +393,8 @@ void DeckViewerOverlay::showCardConfirmDetail(const CardInstance& card,
     confirmBtn->setPosition(Vec2(theme::kDesignW * 0.5f - 130.0f, 128.0f));
     modal->addChild(confirmBtn, 4);
 
-    auto* backBtn = UiTheme::makeButton("返回重选", Size(210.0f, 48.0f), [modal]() {
+    auto* backBtn = UiTheme::makeButton("返回重选", Size(210.0f, 48.0f), [modal, action]() {
+        journal::write("取消" + action);
         modal->removeFromParent();
     }, false, 20.0f);
     backBtn->setPosition(Vec2(theme::kDesignW * 0.5f + 130.0f, 128.0f));

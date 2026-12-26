@@ -1,4 +1,5 @@
-#include "global/logic/GameSession.h"
+﻿#include "global/logic/GameSession.h"
+#include "shared/EventLog.h"
 #include "run/logic/core/model/SaveManager.h"
 namespace spire {
 void GameSession::saveRun() const {
@@ -55,7 +56,10 @@ bool GameSession::submitGameCommand(GameCommand cmd) {
     }
     cmd.clientReqId = ++nextClientReqId_;
     cmd.actorId = netTransport_->localPlayerId();
-    return netTransport_->sendCommand(cmd);
+    const bool sent = netTransport_->sendCommand(cmd);
+    journal::command(cmd, sent ? "提交" : "发送失败");
+    if (sent && cmd.type == CoopCommandType::AbandonRun) abandonRequest_ = cmd.clientReqId;
+    return sent;
 }
 
 std::vector<NetVisualEvent> GameSession::drainCoopVisualEvents() {

@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "run/interaction/RoomActions.h"
 #include "run/rendering/scenes/NeowScene.h"
 #include "run/logic/core/model/EventModel.h"
@@ -18,6 +19,7 @@ void NeowScene::chooseBlessing(RunState& run, TopHudBar* hud, const EventChoiceD
         return;
     }
     const auto res = EventModel::applyChoice(run, ch);
+    journal::write("【涅奥】选择祝福：" + ch.label + "；结果：" + res.summaryText);
     hud->refresh();
     if (res.needsCardSelectionForUpgrade) {
         auto* ov = DeckViewerOverlay::create(

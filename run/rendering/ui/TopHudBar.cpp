@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "run/rendering/ui/TopHudBar.h"
 #include "core/model/ContentDatabase.h"
 #include "core/model/Potion.h"
@@ -181,6 +182,7 @@ void TopHudBar::showTooltip(const std::string& text, float worldX) {
 }
 
 void TopHudBar::hidePotionPopup() {
+    if (potionPopup_ && potionPopup_->isVisible()) journal::view("关闭药水说明");
     openPotionSlot_ = -1;
     if (potionPopup_) {
         potionPopup_->setVisible(false);
@@ -209,6 +211,7 @@ void TopHudBar::showPotionPopup(int slot) {
     if (tooltipBox_) tooltipBox_->setVisible(false);
     openPotionSlot_ = slot;
     potionPopup_->removeAllChildren();
+    journal::view("查看药水说明：" + def->name);
     potionPopup_->setVisible(true);
 
     constexpr float kBoxW = 290.0f;
@@ -315,6 +318,7 @@ void TopHudBar::refresh() {
         btn->setPosition(Vec2(rx, 0.0f));
         btn->addClickEventListener([this, rdef, rx, isChokerInCombat, chokerPlayed](Ref*) {
             if (!rdef) return;
+            journal::view("查看遗物说明：" + rdef->name);
             std::string tip = rdef->name + ": " + rdef->desc;
             if (isChokerInCombat) {
                 tip += " (本回合已出 " + std::to_string(chokerPlayed) + "/6 张)";

@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "battle/rendering/battle_renderer.hpp"
 #include <algorithm>
 #include <cmath>
@@ -52,6 +53,7 @@ void BattleRenderer::closeWindow(Window which) {
     redrawWindow();
 }
 void BattleRenderer::openDeck(const std::vector<BattleCardView> &cards) {
+    journal::view("查看牌组");
     pileTab.reset();
     pileOwner = kNoEntity;
     resumeChoice = window == Window::Choice || (window == Window::Deck && resumeChoice);
@@ -73,6 +75,8 @@ void BattleRenderer::openPile(Id actor, PileType type, const std::vector<BattleC
         return;
     }
     resumeChoice = window == Window::Choice || (window == Window::Deck && resumeChoice);
+    journal::view(type == PileType::Draw ? "查看牌堆：抽牌堆" :
+                  type == PileType::Discard ? "查看牌堆：弃牌堆" : "查看牌堆：消耗堆");
     if (cards.empty()) {
         closeDeck();
         toast->removeAllChildren();
@@ -114,6 +118,7 @@ std::optional<PileType> BattleRenderer::hitPile(const Vec2 &world) const {
     return {};
 }
 void BattleRenderer::closeDeck() {
+    if (window == Window::Deck) journal::view(pileTab ? "关闭牌堆" : "关闭牌组");
     pileTab.reset();
     pileOwner = kNoEntity;
     deck.clear();
@@ -152,12 +157,14 @@ bool BattleRenderer::deckClick(Vec2 w) {
             if (sortBox(i).containsPoint(point)) {
                 descending = i == sortKey ? !descending : false;
                 sortKey = i;
+                journal::view("调整牌组排序");
                 offset = 0;
                 redrawWindow();
                 return true;
             }
         if (box(88, 42, 166, 54).containsPoint(point)) {
             plus = !plus;
+            journal::view(plus ? "查看升级牌组" : "关闭升级预览");
             redrawWindow();
             return true;
         }

@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "global/rendering/global_pages.hpp"
 #include "global/rendering/scenes/TitleScene.h"
 #include "core/generic/Random.h"
@@ -246,6 +247,7 @@ void TitleScene::refreshSeedUi() {
 }
 
 void TitleScene::selectCharacter(CharacterClass cls) {
+    if (isRunning()) journal::write(std::string("选择角色：") + characterNameCn(cls) + "；");
     selectedClass_ = cls;
     if (crestRing_) {
         Vec2 ringPos = ironCrestPos_;

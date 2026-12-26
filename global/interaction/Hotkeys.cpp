@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "application/scenes/SceneNavigator.h"
 #include "core/model/DeveloperApi.h"
 #include "run/logic/core/model/SaveManager.h"
@@ -36,6 +37,7 @@ void SceneNavigator::attachGlobalHotkeys(Scene* scene) {
         } else if (code == EventKeyboard::KeyCode::KEY_F5) {
             std::string summary;
             const bool ok = reloadContent(summary);
+            journal::write((ok ? "【设置】" : "【操作失败】") + summary);
             if (auto* old = scene->getChildByName("dev_reload_banner")) {
                 old->removeFromParent();
             }
@@ -54,6 +56,7 @@ void SceneNavigator::attachGlobalHotkeys(Scene* scene) {
             toggleFullscreen();
         } else if (code == EventKeyboard::KeyCode::KEY_ESCAPE) {
             if (auto* pauseOv = scene->getChildByName("pause_overlay")) {
+                if (auto* menu = dynamic_cast<PauseMenuOverlay*>(pauseOv)) menu->logClose();
                 pauseOv->removeFromParent();
             } else if (isActiveRunPhase(run_.phase()) &&
                        dynamic_cast<TitleScene*>(scene) == nullptr &&
@@ -78,6 +81,7 @@ void SceneNavigator::attachGlobalHotkeys(Scene* scene) {
             return;
         }
         if (auto* pauseOv = scene->getChildByName("pause_overlay")) {
+            if (auto* menu = dynamic_cast<PauseMenuOverlay*>(pauseOv)) menu->logClose();
             pauseOv->removeFromParent();
         } else if (auto* modal = scene->getChildByName("modal_overlay")) {
             modal->removeFromParent();

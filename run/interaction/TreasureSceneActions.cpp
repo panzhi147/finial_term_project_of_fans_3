@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "run/interaction/RoomActions.h"
 #include "run/rendering/scenes/TreasureScene.h"
 #include "core/model/ContentDatabase.h"
@@ -20,6 +21,7 @@ void TreasureScene::takeGold(RunState& run) {
 
 void TreasureScene::openReward(RunState& run, TopHudBar* hud) {
     if (auto* old = getChildByName("modal_overlay")) old->removeFromParent();
+    journal::view("查看奖励");
     auto* ov = RewardOverlay::create(
         run,
         [] { rooms::leave(SceneNavigator::instance()); },
@@ -41,6 +43,10 @@ void TreasureScene::openChest(RunState& run, TopHudBar* hud, cocos2d::ui::Button
     if (opened_) return;
     opened_ = true;
     run.setTreasureOpened(true);
+    if (!run.isMultiplayer()) {
+        journal::write("【宝箱】玩家1 开启宝箱");
+        journal::snapshot(run);
+    }
     chestBtn->loadTextures("images/ui/chest_open.png", "images/ui/chest_open.png");
     hint->setVisible(false);
     SceneNavigator::instance().saveRun();
