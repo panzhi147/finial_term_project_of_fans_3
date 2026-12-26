@@ -87,10 +87,81 @@ BattleService::Impl::Impl(BattleSnapshot snapshot, BattleConfig config,
         const int hp=rng.stream(RngChannel::Monster).nextInt(def.minHp,def.maxHp);
         m.initHp(hp,hp);
     }
-    engine=std::make_unique<CombatEngine>(party,bus,rng);
+    ownedEngine=std::make_unique<CombatEngine>(party,bus,rng);
+    engine=ownedEngine.get();
+    participants=party;
+    engine->preservePotionSlots();
     connect();
     engine->startCoopCombat(decks,std::move(monsters),encounter.room==RoomType::Elite,encounter.room==RoomType::Boss);
     advance();
+}
+
+// Bind to the party already owned by RunState. Starting another CombatEngine
+// here would reshuffle the deck and desynchronize the run's random streams.
+BattleService::Impl::Impl(CombatEngine& live, const ContentRegistry& registry, bool network)
+    : content(registry), catalog(registry.catalog), engine(&live), participants(live.party()) {
+    require(catalog && !participants.empty(), "Missing campaign catalog or party");
+    for (auto* p : participants) {
+        auto& before = initial.party.emplace_back();
+        before.id=p->uid.value();
+        before.hp=p->hp();
+        before.maxHp=p->maxHp();
+        before.gold=p->gold;
+        before.characterId=std::string(characterSpriteKey(p->characterClass)).substr(5);
+        for (const auto& item : p->relics) {
+            const auto* def=catalog->database.findRelic(item.defId);
+            require(def!=nullptr, "Missing relic "+item.defId);
+            before.relics.push_back({static_cast<RelicId>(def->apiId),item.counter});
+        }
+        auto& inventory=slots[before.id];
+        for (const auto& item : p->potions) {
+            const auto* def=catalog->database.findPotion(item.defId);
+            require(def!=nullptr, "Missing potion "+item.defId);
+            const auto id=static_cast<PotionId>(def->apiId);
+            inventory.push_back({static_cast<unsigned>(inventory.size()),id,false,content.potion(id).key});
+        }
+    }
+    if (!network) {
+        engine->preservePotionSlots();
+        connect();
+    }
+}
+
+BattleService::BattleService(CombatEngine& live, const ContentRegistry& registry, bool network)
+    : impl_(std::make_unique<Impl>(live,registry,network)) {}
+
+
+// The authority owns simulation. Rebind after applying a snapshot because the
+// snapshot may replace the engine and its player storage. Never flush it here.
+void BattleService::syncNetwork(CombatEngine* live, EntityId actor,
+                                std::function<bool(const GameCommand&)> sender, bool victory) {
+    auto& data=*impl_;
+    Scope scope(data.catalog->database);
+    data.engine=live;
+    data.local=actor;
+    data.send=std::move(sender);
+    auto old=std::move(data.prompt);
+    data.prompt.reset();
+    data.participants.clear();
+    data.slots.clear();
+    if (!live) {
+        data.outcome.victory=victory;
+        data.current.readyActors.clear();
+        data.state=State::Finished;
+        return;
+    }
+    data.participants=live->party();
+    for (auto* p : data.participants) data.slots.try_emplace(p->uid.value());
+    data.readPrompt();
+    if (old && data.prompt) {
+        auto& q=*data.prompt;
+        if (old->actor==q.actor && old->minPick==q.minPick && old->maxPick==q.maxPick &&
+            old->promptKey==q.promptKey && std::equal(old->options.begin(),old->options.end(),
+                q.options.begin(),q.options.end(),[](const auto& a,const auto& b){return a.id==b.id;}))
+            q.requestId=old->requestId;
+    }
+    data.state=data.prompt ? State::AwaitChoice : State::AwaitAction;
+    data.refresh();
 }
 
 BattleCardView BattleService::Impl::cardView(const Player& p,const NativeCard& c,bool inHand) const {
@@ -138,12 +209,12 @@ void BattleService::Impl::refresh() {
     current.readyActors.clear();
     current.enemies.clear();
     current.round=engine->turnNumber();
-    for (std::size_t i=0;i<players.size();++i) {
-        const auto& p=players[i];
+    for (std::size_t i=0;i<participants.size();++i) {
+        const auto& p=*participants[i];
         const auto& s=*engine->slotFor(p.uid);
         auto& v=current.party.emplace_back();
         v.id=p.uid.value();
-        v.characterId=initial.party[i].characterId;
+        v.characterId=local ? std::string(characterSpriteKey(p.characterClass)).substr(5) : initial.party[i].characterId;
         v.alive=p.isAlive();
         v.hp=p.hp();
         v.maxHp=p.maxHp();
@@ -154,9 +225,11 @@ void BattleService::Impl::refresh() {
         v.forgeBonus=p.forgeBonus;
         v.ostyHp=p.ostyHp;
         v.ostyMaxHp=p.ostyMaxHp;
-        v.endedTurn=s.turnEnded;
+        v.endedTurn=local ? engine->isPlayerTurnReady(p.uid) : s.turnEnded;
         v.statuses=statuses(p);
-        if (state==State::AwaitAction && v.alive && !v.endedTurn) current.readyActors.push_back(v.id);
+        if (state==State::AwaitAction && v.alive &&
+            (local ? v.id==local && !engine->isPlayerTurnForcedEnded(p.uid) : !v.endedTurn))
+            current.readyActors.push_back(v.id);
         for (auto& c : s.hand) v.hand.push_back(cardView(p,c,true));
         v.drawPileCount=static_cast<std::uint32_t>(s.drawPile.size());
         v.discardPileCount=static_cast<std::uint32_t>(s.discardPile.size());
@@ -166,18 +239,18 @@ void BattleService::Impl::refresh() {
         for (std::size_t j=0;j<p.potions.size();++j) {
             const auto& id=p.potions[j].defId;
             if (id.empty()) continue;
-            if (j==items.size()) items.push_back({static_cast<unsigned>(j),0,true,{}});
+            while (j>=items.size()) items.push_back({static_cast<unsigned>(items.size()),0,true,{}});
             const PotionId defId=catalog->database.findPotion(id)->apiId;
             if (items[j].consumed || items[j].defId!=defId) {
                 items[j]={static_cast<unsigned>(j),defId,false,content.potion(defId).key};
-                delta(RunDelta::Kind::GainPotion,v.id,defId,static_cast<int>(j));
+                if (!local) delta(RunDelta::Kind::GainPotion,v.id,defId,static_cast<int>(j));
             }
         }
         v.potions=items;
     }
     for (const auto& m : engine->monsters()) {
         auto& v=current.enemies.emplace_back();
-        v.id=m.uid.value();
+        v.id=monsterId(m.uid.value());
         auto def=catalog->database.findMonster(m.defId);
         require(def!=nullptr,"Missing enemy "+m.defId);
         v.defId=def->apiId;
@@ -192,13 +265,31 @@ void BattleService::Impl::refresh() {
         v.intentHits=m.intent.baseDamage>0?m.intent.hitCount:0;
         v.intentBlock=m.intent.blockGain;
         if (m.intent.baseDamage>0 || m.intent.debuffAmount || m.intent.statusCount) {
-            for (const auto& p : players) if (p.isAlive()) {
+            for (auto* member : participants) if (member->isAlive()) {
+                const auto& p=*member;
                 v.intentTargets.push_back(p.uid.value());
                 if (v.intentTargets.size()==1 && v.intentHits)
                     v.intentValue=DamageCalculator::computeMonsterAttackDamage(m.intent.baseDamage,m,p);
             }
             if (v.intentTargets.size()==1) v.intentTarget=v.intentTargets.front();
         }
+    }
+}
+
+void BattleService::Impl::readPrompt() {
+    for (auto* member : participants) {
+        const auto& p=*member;
+        const auto& choice=engine->slotFor(p.uid)->pendingChoice;
+        if (!choice.active || (local && p.uid.value()!=local)) continue;
+        auto& q=prompt.emplace();
+        q.requestId=++requestSequence;
+        q.actor=p.uid.value();
+        q.minPick=choice.minPick;
+        q.maxPick=choice.maxPick;
+        q.promptKey=choice.promptTitle;
+        for (const auto& card : choice.candidates)
+            q.options.push_back({card.uid.value(),content.card(card.def()->apiId).key});
+        break;
     }
 }
 
@@ -210,19 +301,7 @@ ServiceStatus BattleService::Impl::advance() {
         state=State::Finished;
     } else if (engine->phase()==CombatPhase::WaitingForCardChoice) {
         state=State::AwaitChoice;
-        for (const auto& p : players) {
-            const auto& choice=engine->slotFor(p.uid)->pendingChoice;
-            if (!choice.active) continue;
-            auto& q=prompt.emplace();
-            q.requestId=++requestSequence;
-            q.actor=p.uid.value();
-            q.minPick=choice.minPick;
-            q.maxPick=choice.maxPick;
-            q.promptKey=choice.promptTitle;
-            for (const auto& card : choice.candidates)
-                q.options.push_back({card.uid.value(),content.card(card.def()->apiId).key});
-            break;
-        }
+        readPrompt();
         require(prompt.has_value(),"Choice phase without prompt");
     } else {
         require(engine->actions().isIdle() && engine->phase()==CombatPhase::PlayerInput,
@@ -239,10 +318,12 @@ IntentResult BattleService::Impl::validate(const IntentRequest& req,bool withTar
     if (state!=State::AwaitAction) return result(Reason::WrongPhase);
     const auto actor=PlayerId(req.actor);
     auto slot=engine->slotFor(actor);
-    if (!slot) return result(Reason::ActorNotFound);
+    if (!slot || (local && local!=req.actor)) return result(Reason::ActorNotFound);
     const auto& p=*slot->player;
     if (!p.isAlive()) return result(Reason::ActorDead);
-    if (slot->turnEnded) return result(Reason::ActorEndedTurn);
+    if (local && req.kind==Action::EndTurn && !engine->isPlayerTurnForcedEnded(actor))
+        return result(Reason::None);
+    if (slot->turnEnded || (local && engine->isPlayerTurnReady(actor))) return result(Reason::ActorEndedTurn);
     TargetType target=TargetType::None;
     if (req.kind==Action::EndTurn) return result(Reason::None);
     if (req.kind==Action::PlayCard) {
@@ -267,7 +348,7 @@ IntentResult BattleService::Impl::validate(const IntentRequest& req,bool withTar
     } else return result(Reason::ForbiddenByRule);
     if (!withTarget) return result(Reason::None);
     if (target==TargetType::SingleEnemy) {
-        auto enemy=engine->findMonster(MonsterInstanceId(req.target));
+        auto enemy=engine->findMonster(MonsterInstanceId(monsterId(req.target)));
         if (!enemy || !enemy->isAlive()) return result(Reason::InvalidTarget);
     } else if (target==TargetType::SingleAlly) {
         auto ally=engine->findPlayer(PlayerId(req.target));
@@ -286,6 +367,7 @@ std::unique_ptr<BattleService> BattleService::tryCreate(BattleSnapshot s,BattleC
     catch (const std::exception& ex) { if (error) *error=ex.what(); return {}; }
 }
 ServiceStatus BattleService::run() {
+    if (impl_->local) return status();
     Scope scope(impl_->catalog->database);
     return impl_->advance();
 }
@@ -307,10 +389,11 @@ std::optional<BattleCardView> BattleService::previewCard(EntityId actor,std::uin
     const auto& card=*engine.findCardInHand(p.uid,CardInstanceId(uid));
     auto preview=impl_->cardView(p,card,true);
     if (preview.target==TargetType::SingleEnemy && card.baseDamage()>0)
-        preview.previewDamage=engine.previewDamageFor(p.uid,card,engine.findMonster(MonsterInstanceId(target)));
+        preview.previewDamage=engine.previewDamageFor(p.uid,card,engine.findMonster(MonsterInstanceId(impl_->monsterId(target))));
     return preview;
 }
 std::vector<BattleCardView> BattleService::pile(EntityId actor,PileType type) const {
+    if (!impl_->engine) return {};
     auto s=impl_->engine->slotFor(PlayerId(actor));
     if (!s || !actor) return {};
     Scope scope(impl_->catalog->database);
@@ -383,8 +466,29 @@ IntentResult BattleService::submit(const IntentRequest& req) {
     auto& engine=*impl_->engine;
     const auto actor=PlayerId(req.actor);
     const bool ally=engine.findPlayer(PlayerId(req.target))!=nullptr;
-    const auto enemy=MonsterInstanceId(ally?0:req.target);
+    const auto enemy=MonsterInstanceId(ally?0:impl_->monsterId(req.target));
     const auto friendId=PlayerId(ally?req.target:0);
+    if (impl_->local) {
+        GameCommand cmd;
+        cmd.actorId=actor;
+        cmd.targetMonster=enemy;
+        cmd.targetAlly=friendId;
+        switch (req.kind) {
+            case Action::EndTurn:
+                cmd.type=CoopCommandType::SetTurnReady;
+                cmd.readyFlag=!engine.isPlayerTurnReady(actor);
+                break;
+            case Action::PlayCard:
+                cmd.type=CoopCommandType::PlayCard;
+                cmd.cardUid=CardInstanceId(req.itemUid);
+                break;
+            case Action::UsePotion:
+                cmd.type=CoopCommandType::UsePotion;
+                cmd.slotIndex=static_cast<int>(req.itemUid);
+                break;
+        }
+        return result(impl_->send && impl_->send(cmd) ? Reason::None : Reason::ForbiddenByRule);
+    }
     bool accepted=false;
     switch (req.kind) {
         case Action::EndTurn: accepted=engine.endPlayerTurnAs(actor); break;
@@ -405,6 +509,20 @@ IntentResult BattleService::submitChoice(std::uint32_t request,EntityId actor,co
         return result(Reason::ChoiceMismatch);
     std::vector<CardInstanceId> cards;
     for (auto uid : picks) cards.emplace_back(uid);
+    if (impl_->local) {
+        std::set<EntityId> allowed;
+        for (const auto& opt:q->options) allowed.insert(opt.id);
+        for (auto id:picks) if (!allowed.erase(id)) return result(Reason::ChoiceMismatch);
+        GameCommand cmd;
+        cmd.actorId=PlayerId(actor);
+        cmd.type=CoopCommandType::ResolveCardChoice;
+        cmd.chosenCardUids=std::move(cards);
+        if (!impl_->send || !impl_->send(cmd)) return result(Reason::ForbiddenByRule);
+        impl_->prompt.reset();
+        impl_->state=State::AwaitAction;
+        impl_->current.readyActors.clear();
+        return result(Reason::None);
+    }
     if (!impl_->engine->resolvePendingCardChoiceAs(PlayerId(actor),cards)) return result(Reason::ChoiceMismatch);
     impl_->prompt.reset();
     impl_->advance();

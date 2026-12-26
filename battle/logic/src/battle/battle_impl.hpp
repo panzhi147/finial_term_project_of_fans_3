@@ -1,5 +1,7 @@
 #pragma once
 #include "catalog.hpp"
+#include "spire/battle/network_id.hpp"
+#include "core/multiplayer/MultiplayerTypes.h"
 #include "spire/battle/battle_service_api.hpp"
 #include "core/model/CombatEngine.h"
 
@@ -17,7 +19,9 @@ struct BattleService::Impl {
     ScopedRng rng;
     Bus bus;
     std::vector<Player> players;
-    std::unique_ptr<CombatEngine> engine;
+    std::unique_ptr<CombatEngine> ownedEngine;
+    CombatEngine* engine{};
+    std::vector<Player*> participants;
     std::vector<Bus::ScopedSubscription> handlers;
     std::vector<BattleEvent> events;
     BattleView current;
@@ -28,6 +32,14 @@ struct BattleService::Impl {
     std::unordered_map<EntityId,std::vector<BattlePotionView>> slots;
 
     Impl(BattleSnapshot, BattleConfig, const ContentRegistry&, const EffectLibrary&);
+    Impl(CombatEngine&, const ContentRegistry&, bool network);
+    EntityId local{};
+    std::function<bool(const GameCommand&)> send;
+    void readPrompt();
+    EntityId monsterId(EntityId id) const {
+        // Network monster and player IDs overlap. Only tag IDs at the UI boundary.
+        return local ? toggleNetworkMonsterId(id) : id;
+    }
     void connect();
     void finish();
     void refresh();
@@ -36,7 +48,7 @@ struct BattleService::Impl {
     std::vector<BattleStatusView> statuses(const Combatant&) const;
     IntentResult validate(const IntentRequest&,bool withTarget) const;
     template<class T, class Handler>
-    void on(Handler handler) { handlers.push_back(bus.subscribe<T>(std::move(handler))); }
+    void on(Handler handler) { handlers.push_back(engine->bus().subscribe<T>(std::move(handler))); }
     BattleEvent& emit(Event type, EntityId from=0, EntityId to=0, int amount=0,
                       std::uint16_t payload=0, bool player=false) {
         events.push_back({type,from,to,amount,payload,player});

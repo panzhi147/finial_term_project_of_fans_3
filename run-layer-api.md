@@ -1,14 +1,16 @@
 # 单局层 API 参考
 
+> `Match` 和 `RunSession` 是保留的单局调用入口。`RunSession` 内部使用 `RunState` 持有服务和阶段。桌面客户端与旧回放使用不同的路线规则，同一局只创建一个入口。详见[九层接入说明](INTEGRATION-CHECKLIST.md)。
+
 [接入说明](README.md) · [行为指南](run-layer-behavior-guide.md) · [Match 声明](src/match.hpp) · [RunSession 声明](run_session.hpp)
 
-适用范围为 C++17 单局层提交 `eba4d30`，配套 [battle_layer 的公共接口](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle/logic/include/spire/battle/battle_service_api.hpp) 与 [数据类型](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle/logic/include/spire/battle/battle_layer_api.hpp)。以下约定以这两个版本为准。
+适用范围为当前分支的 C++17 独立单局库，配套 [battle_layer 的公共接口](battle/logic/include/spire/battle/battle_service_api.hpp) 与 [数据类型](battle/logic/include/spire/battle/battle_layer_api.hpp)。
 
 ## 1. 接入与迁移
 
 场景持有一个 `spire::Match`。它内部的 `spire::run::RunSession` 管理队伍、战斗服务和结果回写。使用 Match 时不要再为同一房间创建第二个 RunSession。所有操作在同一逻辑线程执行。
 
-工程编译 `run_session.cpp` 和 `src/match.cpp`，包含目录指向仓库根目录及战斗分支的 `battle/logic/include`，链接同一版本的 `spire_battle`。应用启动时用 [ContentLoader](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle/logic/include/spire/battle/content_loader.hpp) 加载数据。两个库由调用方持有，生命周期覆盖整局。
+使用根 CMake 工程并链接 `spire_campaign`。实现位于 [run_session.cpp](run/logic/run_session.cpp) 和 [match.cpp](run/logic/match.cpp)，原有头文件路径继续有效。仅需逻辑时配置 `-DSPIRE_DESKTOP=OFF`。应用启动时用 [ContentLoader](battle/logic/include/spire/battle/content_loader.hpp) 加载数据。两个库由调用方持有，生命周期覆盖整局。
 
 ```cpp
 #include "src/match.hpp"
@@ -48,7 +50,8 @@ std::unique_ptr<spire::Match> createRun(
 |---|---|
 | `config() const`、`party() const` | 只读引用。前者是初始配置，后者是当前队伍，战斗中实时血量请读战斗视图 |
 | `page() const`、`stage() const` | 当前 Page 和已完成全队领奖的关卡数。stage 从 0 开始 |
-| `routes() const`、`prizes() const` | 分别按值返回 2 个 EncounterId、3 个 CardId，在 Route、Reward 页面使用 |
+| `routes() const`、`prizes() const` | 分别按值返回 2 个 EncounterId、3 个 CardId。无参数领奖接口默认查询队伍中首个未领取的角色 |
+| `prizesFor(EntityId actor) const` | 按值返回 3 个 CardId。多人界面按领奖者查询。角色不存在或候选不足时，空位为 0，禁用该位置 |
 | `apply(Command c)` | 成功处理单局操作返回 true 并写入历史。拒绝返回 false，查看 error() |
 | `claimed(EntityId id) const` | 当前领奖状态，角色未知也返回 false |
 | `battle()` | 借用 BattleService 指针，无服务时为 nullptr。禁止自行释放 |
@@ -89,6 +92,8 @@ std::unique_ptr<spire::Match> createRun(
 
 ## 4. 房间与奖励
 
+候选牌与领奖角色的职业一致，或属于无色牌。单人模式排除联机专属牌。界面提交原始下标，单局层按 actor 重新核对候选，拒绝越界、空位和重复领取。回放格式沿用 RUN2。旧回放若曾选中其他职业的牌，同一位置会替换为当前角色可用的牌。
+
 当前示例前两场提供分路，全员领奖后推进 stage。第二次领奖结束自动创建内容库中第一幕的首个 Boss。每次奖励增加一张牌，最多恢复 23 点生命；第一场另加 3 号遗物。具体数值是示例配置。
 
 最后一人奖励成功写入后，即使下一场创建失败，当前操作仍可能返回 true。调用方应重新读取 page() 和 error()，不得再次发奖。
@@ -120,3 +125,9 @@ std::unique_ptr<spire::Match> createRun(
 `RunEvent` 携带 type、victory、config、stats、finalSeed。每场成功结算先发 BattleWon 或 BattleLost。整局结束时再发 RunEnded，统计场次只计前一个事件。回调签名为 `void(const spire::run::RunEvent &)`，需长期保留时复制事件。回调期间 Match 尚未更新页面，以事件内容为准，等 finishBattle() 返回后切场。
 
 RUN2 保存初始队伍、种子、模式、版本、选路与领奖操作。仅 Route、Reward、Result 可写。读入后由调用方核对版本和内容定义。完整战斗重演另需操作与选择记录，finalSeed 无法单独恢复战斗。旧 RUN1、LIGHT1、LIGHT2 不兼容。
+
+## RUN2 实例选牌信息
+
+回放末尾允许零到多行 `PICKS <角色编号> <卡牌实例编号> <minPick> <maxPick>`。同一角色和实例最多出现一次，最小值可以为 0，最大值必须大于等于最小值。没有这行的旧文件沿用卡牌定义。此协议用于团队独立单局库。
+
+桌面冒险的 `SaveManager` 使用 JSON 存档，联机使用 `RunStateSnapshot`。两种格式的牌实例都允许同时省略上下限或同时提供合法整数对。它们和 RUN2 不可互换。战斗续局恢复到战斗入口。

@@ -34,7 +34,7 @@
   {"id":"art_of_war","name":"孙子兵法","tier":"Rare","relicClass":"All","icon":"relic_art_of_war","desc":"若本回合未打出攻击牌，下回合额外获得 1 点能量。","apiId":33},
   {"id":"chosen_cheese","name":"天选奶酪","tier":"Special","relicClass":"All","icon":"relic_chosen_cheese","desc":"拾起时，最大生命值提高 10。","apiId":34},
   {"id":"big_mushroom","name":"巨型蘑菇","tier":"Special","relicClass":"All","icon":"relic_big_mushroom","desc":"拾起时最大生命值提高 20，但每场战斗首回合少抽 2 张牌。","apiId":35},
-  {"id":"philosophers_stone","name":"贤者之石","tier":"Boss","relicClass":"All","icon":"relic_oddly_smooth_stone","desc":"在你的每回合开始时获得 1 点能量，所有敌人获得 1 点力量。","apiId":36},
+  {"id":"philosophers_stone","name":"贤者之石","tier":"Boss","relicClass":"All","icon":"relic_oddly_smooth_stone","desc":"每回合能量上限 +1。每场战斗开始时，所有敌人获得 1 点力量。","apiId":36},
   {"id":"slavers_collar","name":"奴隶颈圈","tier":"Boss","relicClass":"All","icon":"relic_bone_flute","desc":"在精英与首领战斗中，每回合额外获得 1 点能量。","apiId":37},
   {"id":"tiny_house","name":"小小小屋","tier":"Boss","relicClass":"All","icon":"relic_lantern","desc":"拾起时获得 50 金币、最大生命 +5，并随机升级 1 张牌。","apiId":38},
   {"id":"black_star","name":"黑星","tier":"Boss","relicClass":"All","icon":"relic_crown_of_stars","desc":"击败精英敌人后，额外掉落 1 件遗物奖励。","apiId":39},

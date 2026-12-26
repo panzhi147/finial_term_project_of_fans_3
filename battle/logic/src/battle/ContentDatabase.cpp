@@ -306,6 +306,8 @@ ContentDatabase::ContentDatabase()
 
 bool ContentDatabase::loadFromDirectory(const std::string& dataDir, std::string* outError) {
     dataDir_ = dataDir;
+    reader_ = nullptr;
+    externalModsDir_.clear();
     loadedMods_.clear();
     if (!cards_.loadFromFile(joinPath(dataDir, "cards.json"), outError)) return false;
     if (!monsters_.loadFromFile(joinPath(dataDir, "monsters.json"), outError)) return false;
@@ -323,7 +325,52 @@ bool ContentDatabase::loadFromDirectory(const std::string& dataDir, std::string*
     return true;
 }
 
+bool ContentDatabase::loadFromReader(TextReaderFn reader,
+                                     const std::string& externalModsDir,
+                                     std::string* outError) {
+    if (!reader) {
+        if (outError) *outError = "ContentDatabase reader callback is null";
+        return false;
+    }
+    reader_ = reader;
+    externalModsDir_ = externalModsDir;
+    loadedMods_.clear();
+
+    auto loadTable = [&](const std::string& fileName, auto& table) -> bool {
+        std::string text;
+        if (!reader(fileName, text) || text.empty()) {
+            if (outError) *outError = "Cannot read asset: " + fileName;
+            return false;
+        }
+        return table.loadFromJsonString(text, outError);
+    };
+
+    if (!loadTable("cards.json", cards_)) return false;
+    if (!loadTable("monsters.json", monsters_)) return false;
+    if (!loadTable("relics.json", relics_)) return false;
+    if (!loadTable("potions.json", potions_)) return false;
+
+    std::string eventsText;
+    if (!reader("events.json", eventsText) || eventsText.empty()) {
+        if (outError) *outError = "Cannot read asset: events.json";
+        return false;
+    }
+    if (!loadEventsJsonString(eventsText, outError, false)) return false;
+
+    if (!externalModsDir.empty()) {
+        std::string modErr;
+        loadModsFromDirectory(externalModsDir, &loadedMods_, &modErr);
+    }
+    loaded_ = true;
+    return true;
+}
+
 bool ContentDatabase::reload(std::string* outError) {
+    if (reader_) {
+        auto r = reader_;
+        const std::string modsCopy = externalModsDir_;
+        return loadFromReader(std::move(r), modsCopy, outError);
+    }
     if (dataDir_.empty()) {
         if (outError) *outError = "ContentDatabase dataDir not initialized";
         return false;
@@ -440,8 +487,12 @@ bool ContentDatabase::loadEventsFile(const std::string& path, std::string* outEr
     }
     std::ostringstream ss;
     ss << ifs.rdbuf();
+    return loadEventsJsonString(ss.str(), outError, upsertMode);
+}
+
+bool ContentDatabase::loadEventsJsonString(const std::string& jsonText, std::string* outError, bool upsertMode) {
     rapidjson::Document doc;
-    doc.Parse(ss.str().c_str());
+    doc.Parse(jsonText.c_str());
     if (doc.HasParseError() || !doc.IsArray()) {
         if (outError) *outError = "Invalid events.json array";
         return false;
@@ -528,6 +579,136 @@ std::vector<const RelicDef*> ContentDatabase::relicsByTier(RelicTier tier,
         if (!includeMultiplayer && r.multiplayerOnly) continue;
         if (r.relicClass != "All" && r.relicClass != clsKey) continue;
         out.push_back(&r);
+    }
+    return out;
+}
+
+std::string ContentDatabase::contentFingerprint() const {
+    auto hashU64 = [](std::uint64_t h, std::uint64_t v) noexcept {
+        for (int i = 0; i < 8; ++i) {
+            h ^= ((v >> (i * 8)) & 0xFFULL);
+            h *= 1099511628211ULL;
+        }
+        return h;
+    };
+    auto hashStr = [](std::uint64_t h, const std::string& s) noexcept {
+        for (unsigned char c : s) {
+            h ^= static_cast<std::uint64_t>(c);
+            h *= 1099511628211ULL;
+        }
+        h ^= 0xFFULL;
+        h *= 1099511628211ULL;
+        return h;
+    };
+
+    std::uint64_t h = 14695981039346656037ULL;
+
+    std::vector<const CardDef*> sortedCards;
+    sortedCards.reserve(cards_.all().size());
+    for (const auto& c : cards_.all()) sortedCards.push_back(&c);
+    std::sort(sortedCards.begin(), sortedCards.end(), [](const CardDef* a, const CardDef* b) { return a->id < b->id; });
+    h = hashU64(h, sortedCards.size());
+    for (const CardDef* c : sortedCards) {
+        h = hashStr(h, c->id);
+        h = hashStr(h, c->cardClass);
+        auto hashRange = [&](const auto& rule) {
+            for (auto bound : {rule.minPick, rule.maxPick, rule.upgradedMinPick, rule.upgradedMaxPick})
+                h = hashU64(h, static_cast<std::uint64_t>(bound.value_or(-1)));
+        };
+        // Protocol 2 (MySpire 2.4.1) has implicit fixed selection counts.
+        // Only omit metadata equivalent to those counts. A different rule,
+        // including one on a custom effect, must distinguish the two peers.
+        const bool one = c->id == "headbutt" || c->id == "armaments" || c->id == "warcry" ||
+                         c->id == "survivor" || c->id == "acrobatics" || c->id == "dagger_throw";
+        const bool prepared = c->id == "prepared";
+        const auto equivalent = [](auto low, auto high, int legacyCount) {
+            return (!low && !high) || (legacyCount >= 0 && low == legacyCount && high == legacyCount);
+        };
+        const int base = prepared ? c->magic : (one ? 1 : -1);
+        const int upgraded = prepared ? c->upgradedMagic : ((one || c->id == "true_grit") ? 1 : -1);
+        if (!equivalent(c->minPick, c->maxPick, base) ||
+            !equivalent(c->upgradedMinPick ? c->upgradedMinPick : c->minPick,
+                        c->upgradedMaxPick ? c->upgradedMaxPick : c->maxPick, upgraded) ||
+            !c->customEffects.empty() || !c->upgradedEffects.empty()) {
+            h = hashStr(h, "pick-range-v1");
+            hashRange(*c);
+            for (auto* list : {&c->customEffects, &c->upgradedEffects}) {
+                h = hashU64(h, list->size());
+                for (const auto& op : *list) hashRange(op);
+            }
+        }
+        h = hashU64(h, static_cast<std::uint64_t>(c->type));
+        h = hashU64(h, static_cast<std::uint64_t>(c->rarity));
+        h = hashU64(h, static_cast<std::uint64_t>(c->target));
+        h = hashU64(h, static_cast<std::uint64_t>(c->cost));
+        h = hashU64(h, static_cast<std::uint64_t>(c->upgradedCost));
+        h = hashU64(h, static_cast<std::uint64_t>(c->damage));
+        h = hashU64(h, static_cast<std::uint64_t>(c->upgradedDamage));
+        h = hashU64(h, static_cast<std::uint64_t>(c->block));
+        h = hashU64(h, static_cast<std::uint64_t>(c->upgradedBlock));
+        h = hashU64(h, static_cast<std::uint64_t>(c->magic));
+        h = hashU64(h, static_cast<std::uint64_t>(c->upgradedMagic));
+        h = hashU64(h, (c->xCost ? 1ULL : 0ULL) | (c->multiplayerOnly ? 2ULL : 0ULL) | (c->exhaust ? 4ULL : 0ULL));
+    }
+
+    std::vector<const MonsterDef*> sortedMonsters;
+    sortedMonsters.reserve(monsters_.all().size());
+    for (const auto& m : monsters_.all()) sortedMonsters.push_back(&m);
+    std::sort(sortedMonsters.begin(), sortedMonsters.end(), [](const MonsterDef* a, const MonsterDef* b) { return a->id < b->id; });
+    h = hashU64(h, sortedMonsters.size());
+    for (const MonsterDef* m : sortedMonsters) {
+        h = hashStr(h, m->id);
+        h = hashU64(h, static_cast<std::uint64_t>(m->tier));
+        h = hashU64(h, static_cast<std::uint64_t>(m->minHp));
+        h = hashU64(h, static_cast<std::uint64_t>(m->maxHp));
+        h = hashU64(h, static_cast<std::uint64_t>(m->act));
+    }
+
+    std::vector<const RelicDef*> sortedRelics;
+    sortedRelics.reserve(relics_.all().size());
+    for (const auto& r : relics_.all()) sortedRelics.push_back(&r);
+    std::sort(sortedRelics.begin(), sortedRelics.end(), [](const RelicDef* a, const RelicDef* b) { return a->id < b->id; });
+    h = hashU64(h, sortedRelics.size());
+    for (const RelicDef* r : sortedRelics) {
+        h = hashStr(h, r->id);
+        h = hashStr(h, r->relicClass);
+        h = hashU64(h, static_cast<std::uint64_t>(r->tier));
+        h = hashU64(h, r->multiplayerOnly ? 1ULL : 0ULL);
+    }
+
+    std::vector<const PotionDef*> sortedPotions;
+    sortedPotions.reserve(potions_.all().size());
+    for (const auto& p : potions_.all()) sortedPotions.push_back(&p);
+    std::sort(sortedPotions.begin(), sortedPotions.end(), [](const PotionDef* a, const PotionDef* b) { return a->id < b->id; });
+    h = hashU64(h, sortedPotions.size());
+    for (const PotionDef* p : sortedPotions) {
+        h = hashStr(h, p->id);
+        h = hashU64(h, static_cast<std::uint64_t>(p->rarity));
+        h = hashU64(h, static_cast<std::uint64_t>(p->target));
+        h = hashU64(h, static_cast<std::uint64_t>(p->value));
+    }
+
+    std::vector<const EventDef*> sortedEvents;
+    sortedEvents.reserve(events_.size());
+    for (const auto& e : events_) sortedEvents.push_back(&e);
+    std::sort(sortedEvents.begin(), sortedEvents.end(), [](const EventDef* a, const EventDef* b) { return a->id < b->id; });
+    h = hashU64(h, sortedEvents.size());
+    for (const EventDef* e : sortedEvents) {
+        h = hashStr(h, e->id);
+        h = hashU64(h, static_cast<std::uint64_t>(e->act));
+        h = hashU64(h, e->choices.size());
+        for (const auto& ch : e->choices) {
+            h = hashStr(h, ch.id);
+            h = hashStr(h, ch.effect);
+            h = hashU64(h, static_cast<std::uint64_t>(ch.minGold));
+        }
+    }
+
+    static const char kHex[] = "0123456789abcdef";
+    std::string out(16, '0');
+    for (int i = 15; i >= 0; --i) {
+        out[static_cast<std::size_t>(i)] = kHex[h & 0xFULL];
+        h >>= 4;
     }
     return out;
 }

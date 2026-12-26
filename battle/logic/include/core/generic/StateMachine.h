@@ -153,6 +153,10 @@ public:
     }
 
     StateEnum currentState() const noexcept { return currentState_; }
+    void forceState(StateEnum s) noexcept {
+        started_ = true;
+        currentState_ = s;
+    }
     bool isStarted() const noexcept { return started_; }
     const std::vector<StateEnum>& history() const noexcept { return history_; }
 

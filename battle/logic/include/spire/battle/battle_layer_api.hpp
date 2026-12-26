@@ -345,6 +345,9 @@ struct CardDef {
     /// 原生选牌效果的默认范围，升级范围留空时沿用基础范围。
     std::optional<std::int32_t> minPick{}, maxPick{};
     std::optional<std::int32_t> upgradedMinPick{}, upgradedMaxPick{};
+    /// 单局候选牌的归属与联机限制，来自 cards.json。
+    std::string cardClass;
+    bool multiplayerOnly{false};
 };
 
 /// 遗物静态定义：把"监听哪个事件、触发哪些效果"写成数据。

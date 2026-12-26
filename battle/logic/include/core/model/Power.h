@@ -20,6 +20,7 @@ public:
     // Returns actual applied delta (0 if blocked by Artifact).
     int apply(PowerId id, int delta, bool markJustApplied = false);
     void set(PowerId id, int amount);
+    void setWithFlag(PowerId id, int amount, bool justApplied);
     void remove(PowerId id);
     void clear();
 

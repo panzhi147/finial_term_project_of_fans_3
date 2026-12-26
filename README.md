@@ -1,16 +1,64 @@
-# 单局层接入说明
+# 团队游戏工程 · 九层协作版
 
-[单局层 API 参考](run-layer-api.md) · [单局层行为指南](run-layer-behavior-guide.md) · [配套战斗层 API](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle-layer-api.md)
+[试玩说明](docs/WIN32-PLAY.md) · [九模块接入、来源与缺项](INTEGRATION-CHECKLIST.md) · [战斗 API](battle-layer-api.md) · [QA 接入](battle/QA/WIN32.md) · [团队分工](team-responsibilities.md)
 
-[分工文档第 3 节](team-responsibilities.md)规定战斗服务的所有权和事件读取顺序。[行为指导书第 3 节](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle-layer-behavior-guide.md)说明输入、结算与重演。
+桌面目标 `SpireCampaign` 使用 Cocos2d-x 3.17、Win32 x86 和 C++17。[应用入口](application/win32/main.cpp) 创建客户端，[SceneNavigator](application/scenes/SceneNavigator.cpp) 切换场景。单人和联机共用同一个 [CombatScene](battle/interaction/scenes/CombatScene.cpp)、QA 输入、战斗服务和渲染器。联机操作由房主裁定。
 
-## 文件与依赖
+## 代码归属
 
-- `run_session.hpp / .cpp` 管理跨房间队伍、战斗服务、增量回写和结算通知。
-- `src/match.hpp / .cpp` 管理路线、房间、奖励和整局状态。单局层不依赖本地 `content.hpp`。
+| 范围 | 逻辑 | 交互 | 渲染 |
+| --- | --- | --- | --- |
+| 战斗 | [规则、行动、选择和结算](battle/logic/) | [出牌、选目标和选牌](battle/interaction/) | [战场、卡牌、动画和提示](battle/rendering/) |
+| 单局 | [地图、房间、队伍、奖励和存读档](run/logic/) | [选路、交易、事件、休息和领奖](run/interaction/) | [地图、房间、牌组和结算画面](run/rendering/) |
+| 全局 | [会话、设置、续局和联机调度](global/logic/) | [标题、大厅、快捷键和暂停菜单](global/interaction/) | [菜单、通用控件和窗口布局](global/rendering/) |
+
+`application/` 负责平台启动、窗口和场景装配。`shared/` 提供网络传输、通用工具及旧内容目录兼容入口。新增业务代码放进表中对应目录。旧路径下的转发头可以继续包含，修改实现请从表中进入。
+
+## 构建和测试
+
+以下命令在项目根目录的 Visual Studio 2026 开发者 PowerShell 中执行。安装 MSVC x86 工具链、Windows SDK、支持该生成器的 CMake 和 Python 3。图形测试需要 OpenGL 2.0 及可交互桌面。
+
+已有 Cocos2d-x 3.17 Win32 Release 构建时，将 `COCOS317_STAGE` 指向包含 `cocos`、`extensions`、`external` 和 `Release.win32/libcocos2d.lib` 的目录。编译时需要使用同版本 DLL 和外部依赖。
+
+```powershell
+$env:COCOS317_STAGE = 'E:\co-game\build\engine317'
+cmake -S . -B build/campaign317 -G "Visual Studio 18 2026" -A Win32 "-Dsdk=$env:COCOS317_STAGE"
+cmake --build build/campaign317 --config Release --parallel 4
+ctest --test-dir build/campaign317 -C Release --output-on-failure
+cmake --install build/campaign317 --config Release --prefix build/NineLayers-Win32
+.\build\NineLayers-Win32\SpireCampaign.exe
+```
+
+只有引擎源码时，可在上述构建前使用 QA 的准备脚本。将示例路径改为包含 `cocos/2d/libcocos2d.vcxproj` 的目录。此步骤下载并校验固定版本的 v3-deps-142 依赖。随后从上方的 `cmake -S` 命令开始。
+
+```powershell
+$env:COCOS317_SOURCE = 'E:\SDK\cocos2d-x-3.17'
+python battle/QA/prepare_cocos_win32.py
+$env:COCOS317_STAGE = (Resolve-Path build/qa32).Path
+```
+
+- 根目录 CMake 工程从源码构建各层。只运行无窗口测试时加 `-DSPIRE_DESKTOP=OFF` 并使用新的构建目录，仍须提供包含 RapidJSON 的 SDK 头文件。
+- 正式构建把 `battle/logic/data` 复制进 `Release/Resources/data`，并装配 `Resources` 下的图片、字体和动画表。修改源数据后重新构建。请勿将个人配置和存档放进资源目录。
+- Windows 包保留全部 DLL 和资源。引擎依赖还会用到 VC++ 2010、2012、2013 x86 运行库。安装步骤会从本机 SysWOW64 复制存在的对应文件。
+- 选牌与联机回归可运行 `ctest --test-dir build/campaign317 -C Release --output-on-failure -R "card_offers|coop_battle_bridge|myspire_core|relay_local|campaign_win32"`。测试使用独立的内容目录，正式牌池不加载战斗契约测试卡。
+- 测试套件使用本机 TCP 端口 29555 和 29557。若需手动启动联调中继，可执行 `python server/spire_cloud_server.py --host 127.0.0.1 --port 27555 --health-port 27557`。进入大厅后可编辑服务器地址。
+- 当前分支的集成测试从根目录运行。[上游资料](docs/myspire/) 留作规则和协议参考，涉及原版 Cocos 4.0 的构建步骤仅适用于上游。
+
+## 单局接口与回放
+
+`Match` 和 `RunSession` 保留原调用方式，内部由 `RunState` 持有战斗服务。桌面冒险按实际地图推进，旧的 `RUN2` 回放仍按录制时的选路和领奖规则解释命令。两种入口各自创建单局实例，同一局只使用一个入口。
+
+[单局层 API 参考](run-layer-api.md) · [单局层行为指南](run-layer-behavior-guide.md) · [配套战斗层 API](battle-layer-api.md)
+
+[分工文档第 3 节](team-responsibilities.md)规定战斗服务的所有权和事件读取顺序。[行为指导书第 3 节](battle-layer-behavior-guide.md)说明输入、结算与重演。
+
+### 文件与依赖
+
+- `run/logic/run_session.hpp / .cpp` 管理跨房间队伍、战斗服务、增量回写和结算通知。
+- `run/logic/match.hpp / .cpp` 管理路线、房间、奖励和整局状态。单局层不依赖本地 `content.hpp`。
 - 调用方传入同一版本的 `ContentRegistry`、`EffectLibrary` 和 `MatchConfig`。两个库须比单局对象活得更久。初始队伍按出战顺序放进 `config.party`，角色 ID 唯一且非零。
 
-## 一场战斗
+### 一场战斗
 
 1. 整章模式由队首角色调用 `match.apply({CommandType::Route, id, index})`。单场模式在构造时开战。
 2. B-I 和 B-R 通过 `match.battle()` 借用同一个服务。B-I 负责操作和选择，暂停时停止提交。B-R 独占事件队列，读取视图，分发表现事件。
@@ -21,17 +69,17 @@
 
 未结束的战斗允许主动放弃。先解除场景引用，再调用 `match.abandonBattle()`，成功时进入 Abandoned，保留战前队伍，不读取结果或发布胜负事件。
 
-## 单局记录与测试范围
+### 单局记录与测试范围
 
 `writeReplay` 和 `readReplay` 使用 RUN2，记录初始队伍、种子、模式、版本及选路、领奖操作。读取时由调用方核对内容版本和规则版本。战斗中禁止写入。完整重演还需外部提供战斗行动与选择记录。旧 RUN1、LIGHT1、LIGHT2 文件不兼容。
 
-示例前两场从 1、2、4 号遭遇选路，第三场从内容库中选择第一幕的第一个首领。奖励牌池、回复量与首场遗物是示例规则。加载方须保证对应定义存在。
+示例前两场从 1、2、4 号遭遇选路，第三场从内容库中选择第一幕的第一个首领。多人领奖按领奖者调用 `prizesFor(actor)`，只提供本职业和无色牌。回复量与首场遗物是示例规则。加载方须保证对应定义存在。
 
-本地使用 MSVC C++17、Win32 x86 验证。使用 battle_layer 提交 be1cbc1 的 battle/logic/include 和 spire_battle 静态库，内容从同一版本的 data 目录加载。请勿把旧的同名头文件放在官方路径之前。
+本地使用 MSVC C++17、Win32 x86 验证。使用当前分支的 battle/logic/include 和从源码构建的 spire_battle 静态库，内容从同一版本的 data 目录加载。请勿把旧的同名头文件放在官方路径之前。
 
-## 官方战斗层接入
+### 官方战斗层接入
 
 1. 使用 ContentLoader::loadFromDirectory 加载内容和预设，使用 buildSnapshotFromPreset 创建角色。将快照中的每个角色放入 RunPlayer::character。
 2. 金币只读写 character.gold。Gold 增量是有符号变化量，药水增量按槽位更新，RelicCounter 写入新的计数。卡牌编号在所属角色的牌组内唯一。
 3. RunSession 通过 BattleService::tryCreate 创建战斗，失败时读取 startError()。战斗交互层的 notifyBattleFinished 只表示逻辑结束，仍须等待渲染收尾和解除绑定。
-4. 编译 run_session.cpp 和 src/match.cpp 时把 battle/logic/include 加入搜索路径，并链接同版本的 spire_battle。不要链接旧版 src/battle.cpp 或 src/content.cpp。
+4. 通过根工程链接 `spire_campaign`。该目标会带入 `spire_battle` 和必要的包含目录。修改公共头后请重新编译所有使用方。

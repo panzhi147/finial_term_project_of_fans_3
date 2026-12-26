@@ -96,6 +96,16 @@ struct PilesChangedEvent {
     PlayerId playerId = PlayerId(1);
 };
 
+struct CardPlayStartedEvent {
+    CardInstanceId cardUid;
+    std::string cardId;
+    MonsterInstanceId targetMonster;
+    bool exhausted = false;
+    CardType cardType = CardType::Attack;
+    bool isAoe = false;
+    PlayerId playerId = PlayerId(1);
+};
+
 struct CardPlayedEvent {
     CardInstanceId cardUid;
     std::string cardId;
@@ -203,11 +213,13 @@ struct CardChoiceRequestedEvent {
     int minPick = 1;
     int maxPick = 1;
     std::string promptTitle;
+    PlayerId playerId = PlayerId(1);
 };
 
 struct CardChoiceResolvedEvent {
     CardChoicePurpose purpose = CardChoicePurpose::DiscardFromHand;
     int chosenCount = 0;
+    PlayerId playerId = PlayerId(1);
 };
 
 struct RunStateChangedEvent {

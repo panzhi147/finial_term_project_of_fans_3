@@ -136,8 +136,19 @@ void DamageAction::execute(CombatEngine& ctx) {
         ctx.onMonsterTookUnblockedDamage(*m, hit.hpLost, type_, actor.uid);
     }
     m = ctx.findMonster(target_);
+    if (type_ == DamageType::Normal && m && m->isAlive() && m->powers().has(PowerId::Thorns)) {
+        const int thorns = m->powers().get(PowerId::Thorns);
+        ctx.actions().emplaceTop<DamageAction>(MonsterInstanceId::invalid(), thorns, DamageType::Thorns, true, true, m->uid, actor.uid);
+    }
     if (m && !m->isAlive() && !m->splitTriggered) {
         ctx.onMonsterDied(*m);
+        if (fatalMaxHpGain_ > 0) {
+            actor.increaseMaxHp(fatalMaxHpGain_);
+            ctx.bus().publish(HealedEvent{true, MonsterInstanceId::invalid(), fatalMaxHpGain_, actor.uid});
+        }
+        if (fatalGoldGain_ > 0) {
+            actor.gold += fatalGoldGain_;
+        }
     }
     ctx.checkEndOfCombatConditions();
 }
@@ -156,7 +167,7 @@ void DamageAllEnemiesAction::execute(CombatEngine& ctx) {
         if (!m || !m->isAlive()) continue;
         const int dmg = (isPrecomputed_ || damageType_ != DamageType::Normal)
                             ? std::max(0, baseDamage_)
-                            : DamageCalculator::computePlayerAttackDamage(baseDamage_, actor, m, 1, true);
+                            : DamageCalculator::computePlayerAttackDamage(baseDamage_, actor, m, 1, true, extraFlatBonus_);
         if (damageType_ == DamageType::Normal) {
             m->attacksReceivedByPlayerThisTurn[actor.uid.value()] += 1;
         }
@@ -170,6 +181,10 @@ void DamageAllEnemiesAction::execute(CombatEngine& ctx) {
             ctx.onMonsterTookUnblockedDamage(*m, hit.hpLost, damageType_, actor.uid);
         }
         m = ctx.findMonster(uid);
+        if (damageType_ == DamageType::Normal && m && m->isAlive() && m->powers().has(PowerId::Thorns)) {
+            const int thorns = m->powers().get(PowerId::Thorns);
+            ctx.actions().emplaceTop<DamageAction>(MonsterInstanceId::invalid(), thorns, DamageType::Thorns, true, true, m->uid, actor.uid);
+        }
         if (m && !m->isAlive() && !m->splitTriggered) {
             ctx.onMonsterDied(*m);
         }
@@ -189,7 +204,7 @@ void RandomEnemyDamageAction::execute(CombatEngine& ctx) {
     Monster* m = ctx.pickRandomLivingMonster();
     if (!m) return;
     Player& actor = resolvePlayer(ctx, actorId_);
-    const int dmg = DamageCalculator::computePlayerAttackDamage(baseDamage_, actor, m, 1, true);
+    const int dmg = DamageCalculator::computePlayerAttackDamage(baseDamage_, actor, m, 1, true, extraFlatBonus_);
     m->attacksReceivedByPlayerThisTurn[actor.uid.value()] += 1;
     const HitResolution hit = DamageCalculator::resolveIncomingHit(*m, dmg, DamageType::Normal, false, false);
     ctx.recordPlayerDamageDealt(hit.hpLost);
@@ -201,6 +216,10 @@ void RandomEnemyDamageAction::execute(CombatEngine& ctx) {
         ctx.onMonsterTookUnblockedDamage(*m, hit.hpLost, DamageType::Normal, actor.uid);
     }
     m = ctx.findMonster(uid);
+    if (m && m->isAlive() && m->powers().has(PowerId::Thorns)) {
+        const int thorns = m->powers().get(PowerId::Thorns);
+        ctx.actions().emplaceTop<DamageAction>(MonsterInstanceId::invalid(), thorns, DamageType::Thorns, true, true, m->uid, actor.uid);
+    }
     if (m && !m->isAlive() && !m->splitTriggered) {
         ctx.onMonsterDied(*m);
     }
@@ -316,17 +335,26 @@ void ApplyPoisonAction::execute(CombatEngine& ctx) {
     }
     if (totalApplied != 0) {
         ctx.bus().publish(PowerChangedEvent{false, m->uid, PowerId::Poison, m->powers().get(PowerId::Poison), totalApplied, actor.uid});
+        if (totalApplied > 0 && m->isAlive() && actor.powers().has(PowerId::SadisticNature)) {
+            const int sadDmg = actor.powers().get(PowerId::SadisticNature);
+            ctx.actions().emplaceTop<DamageAction>(m->uid, sadDmg, DamageType::Thorns, true, false, MonsterInstanceId::invalid(), actor.uid);
+        }
     }
 }
 
 void PiercingWailAction::execute(CombatEngine& ctx) {
     if (amount_ <= 0 || ctx.isCombatOver()) return;
+    Player& actor = resolvePlayer(ctx, actorId_);
     for (auto& m : ctx.monsters()) {
         if (!m.isAlive()) continue;
         const int applied = m.powers().apply(PowerId::Strength, -amount_, false);
         if (applied != 0) {
-            ctx.bus().publish(PowerChangedEvent{false, m.uid, PowerId::Strength, m.powers().get(PowerId::Strength), applied});
+            ctx.bus().publish(PowerChangedEvent{false, m.uid, PowerId::Strength, m.powers().get(PowerId::Strength), applied, actor.uid});
             m.powers().apply(PowerId::GainStrengthEot, amount_, false);
+            if (actor.powers().has(PowerId::SadisticNature)) {
+                const int sadDmg = actor.powers().get(PowerId::SadisticNature);
+                ctx.actions().emplaceTop<DamageAction>(m.uid, sadDmg, DamageType::Thorns, true, false, MonsterInstanceId::invalid(), actor.uid);
+            }
         }
     }
 }
@@ -348,7 +376,7 @@ void BaneSecondHitAction::execute(CombatEngine& ctx) {
     Monster* m = ctx.findMonster(target_);
     if (!m || !m->isAlive() || !m->powers().has(PowerId::Poison)) return;
     Player& actor = resolvePlayer(ctx, actorId_);
-    const int dmg = DamageCalculator::computePlayerAttackDamage(baseDamage_, actor, m, 1, true);
+    const int dmg = DamageCalculator::computePlayerAttackDamage(baseDamage_, actor, m, 1, true, extraFlatBonus_);
     ctx.actions().emplaceTop<DamageAction>(target_, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), actor.uid);
 }
 
@@ -376,9 +404,11 @@ void EnemyExecuteIntentAction::execute(CombatEngine& ctx) {
     if (!m || !m->isAlive()) return;
 
     const int prevBlock = m->block();
-    m->clearBlock();
-    if (prevBlock > 0) {
-        ctx.bus().publish(BlockClearedEvent{false, m->uid, prevBlock});
+    if (!m->powers().has(PowerId::Barricade)) {
+        m->clearBlock();
+        if (prevBlock > 0) {
+            ctx.bus().publish(BlockClearedEvent{false, m->uid, prevBlock});
+        }
     }
 
     // 0. Poison ticks at the start of the enemy's turn (bypasses Block!)
@@ -641,7 +671,8 @@ void DoomCheckAction::execute(CombatEngine& ctx) {
     if (doom <= 0 || doom < m->hp()) return;
 
     const int leftoverHp = m->hp();
-    const bool isMinion = (m->defId == "kin_follower");
+    const bool isMinion = (m->defId == "kin_follower" || m->defId == "bronze_orb" ||
+                           m->defId == "torch_head" || m->defId == "dagger_minion");
     m->initHp(0, m->maxHp());
     m->clearBlock();
     ctx.recordPlayerDamageDealt(leftoverHp);

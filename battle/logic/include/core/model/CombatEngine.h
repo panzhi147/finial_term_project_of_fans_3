@@ -39,6 +39,7 @@ struct PlayerCombatSlot {
     PlayerId inFlightTargetAlly;
     bool discardedThisTurn = false;
     bool turnEnded = false;
+    bool turnForcedEnded = false;
     int cardsPlayedThisTurn = 0;
 };
 
@@ -46,12 +47,15 @@ struct PlayerCombatSlot {
  * @brief Pure C++17 Slay the Spire combat simulation engine supporting both solo and up to 4-player co-op.
  */
 class CombatEngine {
+    friend class RunStateSnapshot;
 public:
     static constexpr std::size_t kMaxHandSize = 10;
 
     CombatEngine(Player& player, TypedEventBus& bus, ScopedRng& rng);
     CombatEngine(std::vector<Player*> partyPlayers, TypedEventBus& bus, ScopedRng& rng);
 
+    // BattleService exposes stable indexes. Native MySpire inventories compact after use.
+    void preservePotionSlots() noexcept { stablePotionSlots_ = true; }
     void startCombat(const std::vector<CardInstance>& masterDeck,
                      std::vector<Monster> encounterMonsters,
                      bool isElite = false,
@@ -75,6 +79,9 @@ public:
                        MonsterInstanceId target = MonsterInstanceId::invalid(),
                        PlayerId targetAlly = PlayerId::invalid(),
                        std::string* outReason = nullptr) const;
+    bool canSelectCardAs(PlayerId actorId,
+                         CardInstanceId cardUid,
+                         std::string* outReason = nullptr) const;
     bool playCardAs(PlayerId actorId,
                     CardInstanceId cardUid,
                     MonsterInstanceId target = MonsterInstanceId::invalid(),
@@ -89,6 +96,9 @@ public:
 
     bool hasPendingCardChoice() const noexcept { return slots_[0].pendingChoice.active; }
     bool hasPendingCardChoice(PlayerId actorId) const;
+    bool hasAnyPendingCardChoice() const noexcept;
+    PlayerId pendingCardChoicePlayer() const noexcept;
+    bool isPlayerTurnForcedEnded(PlayerId actorId) const;
     const PendingCardChoice& pendingCardChoice() const noexcept { return slots_[0].pendingChoice; }
 
     // Execution control
@@ -97,6 +107,7 @@ public:
 
     // Accessors
     CombatPhase phase() const noexcept { return fsm_.currentState(); }
+    void forcePhase(CombatPhase p) noexcept { fsm_.forceState(p); }
     bool isCombatOver() const noexcept {
         return fsm_.currentState() == CombatPhase::Victory || fsm_.currentState() == CombatPhase::Defeat;
     }
@@ -134,6 +145,14 @@ public:
     const std::vector<CardInstance>& drawPile() const noexcept { return slots_[0].drawPile; }
     const std::vector<CardInstance>& discardPile() const noexcept { return slots_[0].discardPile; }
     const std::vector<CardInstance>& exhaustPile() const noexcept { return slots_[0].exhaustPile; }
+    const std::vector<CardInstance>& handOf(PlayerId actorId) const;
+    const std::vector<CardInstance>& drawPileOf(PlayerId actorId) const;
+    const std::vector<CardInstance>& discardPileOf(PlayerId actorId) const;
+    const std::vector<CardInstance>& exhaustPileOf(PlayerId actorId) const;
+    const PendingCardChoice& pendingCardChoiceOf(PlayerId actorId) const;
+    bool isPlayerTurnReady(PlayerId actorId) const;
+    int livingReadyCount() const;
+    int livingPlayerCount() const;
     std::vector<CardInstance> allCombatCards() const;
     std::vector<CardInstance> allCombatCards(PlayerId actorId) const;
 
@@ -145,6 +164,11 @@ public:
     TargetType effectiveCardTargetFor(const Player& p, const CardInstance& card) const;
     bool isRestrictedByRinging() const noexcept { return isRestrictedByRinging(PlayerId(1)); }
     bool isRestrictedByRinging(PlayerId actorId) const noexcept;
+    bool isRestrictedByVelvetChoker() const noexcept {
+        return isRestrictedByVelvetChoker(slots_.empty() || !slots_[0].player ? PlayerId(1) : slots_[0].player->uid);
+    }
+    bool isRestrictedByVelvetChoker(PlayerId actorId) const noexcept;
+    int cardsPlayedThisTurn(PlayerId actorId) const noexcept;
     int previewDamage(const CardInstance& card, const Monster* target) const;
     int previewDamageFor(PlayerId actorId, const CardInstance& card, const Monster* target) const;
     int previewBlock(const CardInstance& card) const;
@@ -175,6 +199,7 @@ public:
     void checkEndOfCombatConditions();
 
 private:
+    bool stablePotionSlots_ = false;
     void setupStateMachine();
     void beginPlayerTurn();
     void finishPlayerTurn();

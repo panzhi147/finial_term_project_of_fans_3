@@ -66,8 +66,8 @@ void BattleService::Impl::connect() {
 
 void BattleService::Impl::finish() {
     outcome.victory=engine->isVictory();
-    for (std::size_t i=0; i<players.size(); ++i) {
-        const auto& p=players[i];
+    for (std::size_t i=0; i<participants.size(); ++i) {
+        const auto& p=*participants[i];
         const auto& original=initial.party[i];
         if (p.maxHp()!=original.maxHp) delta(RunDelta::Kind::MaxHp,original.id,p.maxHp());
         if (p.hp()!=original.hp) delta(RunDelta::Kind::Hp,original.id,p.hp());
@@ -77,9 +77,9 @@ void BattleService::Impl::finish() {
                 delta(RunDelta::Kind::RelicCounter,original.id,original.relics[j].defId,p.relics[j].counter);
     }
     // Log a deterministic summary of all streams without consuming a random number.
-    auto fingerprint=rng.masterSeed();
+    auto fingerprint=engine->rng().masterSeed();
     for (int i=0; i<int(RngChannel::Count); ++i) {
-        auto& stream=rng.stream(static_cast<RngChannel>(i));
+        auto& stream=engine->rng().stream(static_cast<RngChannel>(i));
         for (auto n : stream.rawState()) fingerprint=(fingerprint^n)*1099511628211ULL;
         fingerprint+=stream.callCount();
     }

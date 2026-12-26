@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include <functional>
+namespace spire { struct GameCommand; struct NetVisualEvent; class RunState; class CombatEngine; }
 namespace spire::battle {
 
 // ============================================================================
@@ -320,6 +322,12 @@ public:
     const BattleOutcome& outcome() const;
 
 private:
+    // The campaign creates the service before startCombat and releases it before the engine.
+    friend class ::spire::RunState;
+    BattleService(::spire::CombatEngine& live, const ContentRegistry& content, bool network = false);
+    void syncNetwork(::spire::CombatEngine*, EntityId local,
+                     std::function<bool(const ::spire::GameCommand&)> send, bool victory);
+    void appendNetworkEvents(const std::vector<::spire::NetVisualEvent>& batch);
     /// 隐藏内部 Battle / 视图刷新 / 事件转换等实现。
     struct Impl;
     std::unique_ptr<Impl> impl_;

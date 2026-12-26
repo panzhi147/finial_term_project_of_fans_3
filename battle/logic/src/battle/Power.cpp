@@ -52,6 +52,10 @@ int PowerCollection::apply(PowerId id, int delta, bool markJustApplied) {
 }
 
 void PowerCollection::set(PowerId id, int amount) {
+    setWithFlag(id, amount, false);
+}
+
+void PowerCollection::setWithFlag(PowerId id, int amount, bool justApplied) {
     if (amount == 0) {
         map_.erase(id);
         return;
@@ -59,7 +63,7 @@ void PowerCollection::set(PowerId id, int amount) {
     auto& entry = map_[id];
     entry.id = id;
     entry.amount = amount;
-    entry.justApplied = false;
+    entry.justApplied = justApplied;
 }
 
 void PowerCollection::remove(PowerId id) {

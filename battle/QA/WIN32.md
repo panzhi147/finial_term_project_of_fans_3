@@ -1,19 +1,23 @@
 # Win32 交互层验证
 
-在仓库根目录使用 PowerShell 运行。构建使用 Visual Studio 2026 的 MSVC v145 x86 工具链、Windows 10 SDK、Python 3 和 Release 动态运行库。运行测试需要桌面 OpenGL 2.0 环境和 VC++ 2012、2013 的 x86 运行库。
+[根工程](../../README.md) 选用 [battle/interaction](../interaction/) 下的 QA 交互实现。本目录保留兼容头、测试和准备脚本。客户端、QA 输入测试和窗口流程测试都链接同一个 `campaign_ui`，使用同一份从源码生成的战斗静态库。
+
+## 运行
+
+先按根目录说明设置 `COCOS317_STAGE`。在已配置 CMake、Visual Studio 2026 和 Python 3 的开发者 PowerShell 中运行下列命令。
 
 ```powershell
-python battle/QA/prepare_cocos_win32.py
-battle/QA/verify_win32.cmd
-build/qa32/Release.win32/interaction_win32.exe
+.\battle\QA\verify_win32.cmd
 ```
 
-第一步将仓库中的 Cocos2d-x 3.17 复制到 `build/qa32`，下载或复用 `deps.zip` 并校验 SHA-256，按引擎配置使用 v3-deps-142，执行 Win32 Release Rebuild。引擎和依赖未改动时可复用产物。`cocos_win32.props` 仅用于旧版引擎和随附第三方工程，列出了兼容性警告排除项。原引擎目录不写入构建产物。
+脚本默认使用 `build/campaign317`。可用 `SPIRE_BUILD_DIR` 指定独立构建目录。运行 `qa_input` 和 `campaign_win32` 时会创建真实 Cocos2d-x 窗口。后者在可执行文件目录的 `qa-profile` 读写测试存档。设置 `SPIRE_QA_CAPTURE=1` 可同时保存检查截图。测试文件夹不要用于存放个人存档。
 
-第二步用 C++17、`/MD /O2 /W4 /WX` 编译四个交互层实现和测试。Cocos 头文件按外部头处理。静态库和测试程序均指定 `/machine:x86`，链接器启用 `/WX`。测试链接本目录提供的 `spire_battle.lib` 和第一步生成的 `libcocos2d.lib`。程序通过 `dumpbin` 检查 x86 标记。
+## 接入约定
 
-第三步短暂打开真实 Cocos 场景，读取 `battle/integration/data`，通过事件分发器及 GLView 注入鼠标、触摸事件。成功时打印 `Win32 Cocos interaction tests passed` 并返回 0。测试中的布局、反馈和单局回调仅用于验证跨层契约。
+- 通过 `BattleInteractionLayer::create()` 创建节点，将渲染器、服务和场景回调交给 `bind`。节点在模式切换和场景退出时清理交互状态。释放服务之前调用 `unbind`。
+- 由 `IBattleLayoutQuery::hitPile` 命中牌堆，交互层调用服务的 `pile` 查询，只把只读副本传给 `presentPile`。空堆由渲染器提示。`deckClick` 处理排序和升级预览。
+- `setChoiceSelection` 同步本次请求的高亮，确认按钮按闭区间判断。选牌和拖牌共用真实战斗服务。查看地图通过 `onRouteRequested` 进入只读预览。
+- 宿主在播放动画或打开覆盖层时调用 `setInputSuspended(true)`，恢复时传 `false`。暂停会清理触点、鼠标按下状态和拖牌过程，保留已打开的选择窗口。
+- 交互层只发出战斗结束通知。宿主等动画结束后解绑，再交给单局层结算。事件只由 `Playback` 轮询。
 
-## 接入
-
-使用 `BattleInteractionLayer::create()` 创建节点，按设计文档在其下挂载按钮和候选节点。渲染层需实现 `setChoiceSelection` 和 `setDragPreview`。所有借用接口在解绑及其清理回调完成前保持有效。结束或放弃时，交互层在通知前断开服务引用，允许单局层在回调内释放服务或绑定下一场战斗。
+联机窗口用例使用同一场景和模拟命令发送器。运行完整 CTest 还会执行联机战斗服务、快照同步和本机网络测试。

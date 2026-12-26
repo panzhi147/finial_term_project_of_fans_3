@@ -183,7 +183,11 @@ int DamageCalculator::previewCardDamage(const CardInstance& card,
     }
 
     const auto* d = card.def();
-    if (d && d->type == CardType::Attack && card.cost() == 0 && !card.isXCost() && player.hasRelic("wrist_blade")) {
+    int effCost = card.cost();
+    if (card.defId == "sovereign_blade" && player.powers().has(PowerId::SeekingEdge) && effCost > 0) {
+        effCost = std::max(0, effCost - 1);
+    }
+    if (d && d->type == CardType::Attack && effCost == 0 && !card.isXCost() && player.hasRelic("wrist_blade")) {
         extraFlat += 4;
     }
 

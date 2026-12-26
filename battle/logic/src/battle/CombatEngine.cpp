@@ -133,6 +133,7 @@ void CombatEngine::startCoopCombat(const std::vector<std::vector<CardInstance>>&
 
         s.discardedThisTurn = false;
         s.turnEnded = false;
+        s.turnForcedEnded = false;
         s.cardsPlayedThisTurn = 0;
         s.pendingChoice = PendingCardChoice{};
         s.inFlightCard.reset();
@@ -217,11 +218,13 @@ void CombatEngine::beginPlayerTurn() {
         Player& p = *s.player;
         if (!p.isAlive()) {
             s.turnEnded = true;
+            s.turnForcedEnded = false;
             continue;
         }
         livingIds.push_back(p.uid);
         s.discardedThisTurn = false;
         s.turnEnded = false;
+        s.turnForcedEnded = false;
         s.cardsPlayedThisTurn = 0;
         p.attacksPlayedThisTurn = 0;
         p.hpLostThisTurn = 0;
@@ -363,8 +366,83 @@ bool CombatEngine::isRestrictedByRinging(PlayerId actorId) const noexcept {
     return s->player->powers().has(PowerId::Ringing) && s->cardsPlayedThisTurn >= 1;
 }
 
+bool CombatEngine::isRestrictedByVelvetChoker(PlayerId actorId) const noexcept {
+    const PlayerCombatSlot* s = slotFor(actorId);
+    if (!s || !s->player) return false;
+    return s->player->hasRelic("velvet_choker") && s->cardsPlayedThisTurn >= 6;
+}
+
+int CombatEngine::cardsPlayedThisTurn(PlayerId actorId) const noexcept {
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s ? s->cardsPlayedThisTurn : 0;
+}
+
 bool CombatEngine::canPlayCard(CardInstanceId cardUid, MonsterInstanceId target, std::string* outReason) const {
     return canPlayCardAs(slots_[0].player->uid, cardUid, target, PlayerId::invalid(), outReason);
+}
+
+bool CombatEngine::canSelectCardAs(PlayerId actorId,
+                                   CardInstanceId cardUid,
+                                   std::string* outReason) const {
+    if (isCombatOver()) {
+        if (outReason) *outReason = "战斗已结束";
+        return false;
+    }
+    const PlayerCombatSlot* slot = slotFor(actorId);
+    if (!slot || !slot->player || !slot->player->isAlive()) {
+        if (outReason) *outReason = "该玩家已倒地，无法行动";
+        return false;
+    }
+    if (slot->pendingChoice.active) {
+        if (outReason) *outReason = "请先完成当前卡牌选择！";
+        return false;
+    }
+    if (hasAnyPendingCardChoice()) {
+        const Player* waiter = findPlayer(pendingCardChoicePlayer());
+        if (outReason) *outReason = "等待队友 [" + (waiter ? waiter->name() : std::string("队友")) + "] 选择卡牌中...";
+        return false;
+    }
+    if (slot->turnForcedEnded) {
+        if (outReason) *outReason = "时间扭曲触发：本回合已强制结束，无法继续出牌！";
+        return false;
+    }
+    if (slot->turnEnded) {
+        if (outReason) *outReason = "你已结束回合，点击「取消结束」后可继续出牌！";
+        return false;
+    }
+    if (fsm_.currentState() != CombatPhase::PlayerInput && fsm_.currentState() != CombatPhase::ResolvingActions) {
+        if (outReason) *outReason = "当前不是玩家回合！";
+        return false;
+    }
+    if (isRestrictedByRinging(actorId)) {
+        if (outReason) *outReason = "耳鸣状态：本回合最多只能打出 1 张牌！";
+        return false;
+    }
+    if (isRestrictedByVelvetChoker(actorId)) {
+        if (outReason) *outReason = "天鹅绒颈圈：每回合最多只能打出 6 张牌！";
+        return false;
+    }
+    const CardInstance* card = findCardInHand(actorId, cardUid);
+    if (!card) {
+        if (outReason) *outReason = "手牌中未找到该卡牌";
+        return false;
+    }
+    if (!card->isPlayableType()) {
+        if (outReason) *outReason = "状态/诅咒牌无法打出！";
+        return false;
+    }
+    const Player& p = *slot->player;
+    const int c = effectiveCardCostFor(p, *card);
+    if (!card->isXCost() && p.energy < c) {
+        if (outReason) *outReason = "能量不足！（需要 " + std::to_string(c) + " 点）";
+        return false;
+    }
+    const int sCost = card->starCost();
+    if (sCost > 0 && p.stars < sCost) {
+        if (outReason) *outReason = "星辰不足！（需要 " + std::to_string(sCost) + " 颗）";
+        return false;
+    }
+    return true;
 }
 
 bool CombatEngine::canPlayCardAs(PlayerId actorId,
@@ -548,6 +626,7 @@ bool CombatEngine::playCardAs(PlayerId actorId,
             bus_.publish(PowerChangedEvent{false, m.uid, PowerId::TimeWarp, 12, 11});
             actions_.emplaceBottom<ApplyPowerAction>(false, m.uid, PowerId::Strength, 2, false);
             slot.turnEnded = true;
+            slot.turnForcedEnded = true;
             turnBarrier_.setPlayerReady(p.uid, true);
             bus_.publish(PlayerTurnReadyEvent{p.uid, true});
         } else {
@@ -559,6 +638,10 @@ bool CombatEngine::playCardAs(PlayerId actorId,
     // Move played card to destination & consume attack-tracking relics AFTER effects/choices resolve
     actions_.emplaceBottom<FinishCardPlayAction>(p.uid);
 
+    const bool startExhausted = card.isExhaust();
+    const CardType startType = def->type;
+    const bool startAoe = (def->target == TargetType::AllEnemies);
+    bus_.publish(CardPlayStartedEvent{card.uid, card.defId, target, startExhausted, startType, startAoe, p.uid});
     bus_.publish(HandChangedEvent{slot.hand.size(), p.uid});
     publishPileCounts(slot);
     return true;
@@ -581,6 +664,10 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         return DeveloperApi::executeDeclarativeCardEffects(*this, card, pid, target, targetAlly, xValue);
     }
     const int blk = previewBlockFor(pid, card);
+    const int wristBonus = (def && def->type == CardType::Attack && !card.isXCost() &&
+                            effectiveCardCostFor(player, card) == 0 && player.hasRelic("wrist_blade"))
+                               ? 4
+                               : 0;
     CardInstance& mutableCard = *slot.inFlightCard;
     if (id == "strike_r" || id == "strike_g" || id == "shiv" || id == "slice" || id == "backstab" ||
         id == "carnage" || id == "bludgeon" || id == "dash" || id == "blood_for_blood" ||
@@ -604,12 +691,12 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         const Monster* m = findMonster(target);
         const int dmg = previewDamageFor(pid, card, m);
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
-        actions_.emplaceBottom<BaneSecondHitAction>(target, card.baseDamage(), pid);
+        actions_.emplaceBottom<BaneSecondHitAction>(target, card.baseDamage(), pid, wristBonus);
     } else if (id == "blade_dance" || id == "cloak_and_dagger") {
         actions_.emplaceBottom<AddTempCardAction>("shiv", PileDestination::Hand, false, card.magic(), pid);
     } else if (id == "dagger_spray") {
-        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid);
-        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid);
+        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid, wristBonus);
+        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid, wristBonus);
     } else if (id == "dagger_throw") {
         const int dmg = previewDamageFor(pid, card, findMonster(target));
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
@@ -625,7 +712,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
         actions_.emplaceBottom<ApplyPowerAction>(true, MonsterInstanceId::invalid(), PowerId::NextTurnEnergy, card.magic(), false, pid);
     } else if (id == "piercing_wail") {
-        actions_.emplaceBottom<PiercingWailAction>(card.magic());
+        actions_.emplaceBottom<PiercingWailAction>(card.magic(), pid);
     } else if (id == "poisoned_stab") {
         const int dmg = previewDamageFor(pid, card, findMonster(target));
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
@@ -683,7 +770,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
     } else if (id == "after_image") {
         actions_.emplaceBottom<ApplyPowerAction>(true, MonsterInstanceId::invalid(), PowerId::AfterImage, card.magic(), false, pid);
     } else if (id == "die_die_die") {
-        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid);
+        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid, wristBonus);
     } else if (id == "envenom") {
         actions_.emplaceBottom<ApplyPowerAction>(true, MonsterInstanceId::invalid(), PowerId::Envenom, card.magic(), false, pid);
     } else if (id == "glass_knife") {
@@ -724,7 +811,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
         actions_.emplaceBottom<AddTempCardAction>("anger", PileDestination::Discard, card.upgraded, 1, pid);
     } else if (id == "cleave") {
-        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid);
+        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid, wristBonus);
     } else if (id == "clothesline") {
         const int dmg = previewDamageFor(pid, card, findMonster(target));
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
@@ -746,7 +833,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         actions_.emplaceBottom<DrawCardsAction>(card.magic(), pid);
     } else if (id == "sword_boomerang") {
         for (int i = 0; i < card.magic(); ++i) {
-            actions_.emplaceBottom<RandomEnemyDamageAction>(card.baseDamage(), pid);
+            actions_.emplaceBottom<RandomEnemyDamageAction>(card.baseDamage(), pid, wristBonus);
         }
     } else if (id == "twin_strike") {
         const int dmg = previewDamageFor(pid, card, findMonster(target));
@@ -757,7 +844,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
         actions_.emplaceBottom<AddTempCardAction>("wound", PileDestination::DrawRandom, false, 1, pid);
     } else if (id == "body_slam") {
-        actions_.emplaceBottom<BodySlamAction>(target, card.cost() == 0, pid);
+        actions_.emplaceBottom<BodySlamAction>(target, effectiveCardCostFor(player, card) == 0, pid);
     } else if (id == "armaments") {
         if (card.upgraded) {
             actions_.emplaceBottom<UpgradeHandAction>(true, pid);
@@ -838,7 +925,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
         actions_.emplaceBottom<FeedCheckAction>(target, card.magic(), pid);
     } else if (id == "reaper") {
-        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), true, false, DamageType::Normal, pid);
+        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), true, false, DamageType::Normal, pid, wristBonus);
     } else if (id == "limit_break") {
         const int curStr = player.powers().get(PowerId::Strength);
         if (curStr > 0) {
@@ -870,12 +957,12 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
         if (player.hasRelic("bone_flute")) {
             actions_.emplaceBottom<GainBlockAction>(true, MonsterInstanceId::invalid(), 3, pid);
-            bus_.publish(RelicTriggeredEvent{"bone_flute"});
+            bus_.publish(RelicTriggeredEvent{"bone_flute", pid});
         }
     } else if (id == "soul") {
         actions_.emplaceBottom<DrawCardsAction>(card.magic(), pid);
         if (player.powers().has(PowerId::Haunt)) {
-            actions_.emplaceBottom<DamageAllEnemiesAction>(player.powers().get(PowerId::Haunt), false, false, DamageType::Normal, pid);
+            actions_.emplaceBottom<DamageAllEnemiesAction>(player.powers().get(PowerId::Haunt), false, true, DamageType::Thorns, pid);
         }
     } else if (id == "scourge") {
         actions_.emplaceBottom<ApplyPowerAction>(false, target, PowerId::Doom, card.magic(), false, pid);
@@ -897,6 +984,10 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         for (int i = 0; i < card.magic(); ++i) {
             actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
         }
+        if (player.hasRelic("bone_flute")) {
+            actions_.emplaceBottom<GainBlockAction>(true, MonsterInstanceId::invalid(), 3, pid);
+            bus_.publish(RelicTriggeredEvent{"bone_flute", pid});
+        }
     } else if (id == "severance") {
         const int dmg = previewDamageFor(pid, card, findMonster(target));
         actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
@@ -904,7 +995,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
     } else if (id == "dirge") {
         for (int i = 0; i < xValue; ++i) {
             actions_.emplaceBottom<SummonOstyAction>(card.magic(), pid);
-            actions_.emplaceBottom<AddTempCardAction>("soul", PileDestination::DrawRandom, card.upgraded, 1, pid);
+            actions_.emplaceBottom<AddTempCardAction>("soul", PileDestination::DrawRandom, false, 1, pid);
         }
     } else if (id == "death_knell") {
         const int dmg = previewDamageFor(pid, card, findMonster(target));
@@ -923,7 +1014,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         }
         actions_.emplaceBottom<SummonOstyAction>(card.magic(), pid);
     } else if (id == "soul_harvest") {
-        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid);
+        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid, wristBonus);
         actions_.emplaceBottom<AddTempCardAction>("soul", PileDestination::Discard, false, card.magic(), pid);
     } else if (id == "wither_curse") {
         actions_.emplaceBottom<ApplyPowerAction>(false, target, PowerId::Weak, card.magic(), false, pid);
@@ -956,7 +1047,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
     } else if (id == "grave_ward") {
         actions_.emplaceBottom<AddTempCardAction>("soul", PileDestination::Discard, false, card.magic(), pid);
     } else if (id == "bone_shards") {
-        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid);
+        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid, wristBonus);
         actions_.emplaceBottom<SummonOstyAction>(card.magic(), pid);
     } else if (id == "glimpse_beyond") {
         actions_.emplaceBottom<AddTempCardAction>("soul", PileDestination::DrawRandom, false, card.magic(), pid);
@@ -1000,7 +1091,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         actions_.emplaceBottom<ApplyPowerAction>(false, target, PowerId::Vulnerable, card.magic(), false, pid);
     } else if (id == "sovereign_blade") {
         if (player.powers().has(PowerId::SeekingEdge)) {
-            actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage() + player.forgeBonus, false, false, DamageType::Normal, pid);
+            actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage() + player.forgeBonus, false, false, DamageType::Normal, pid, wristBonus);
         } else {
             const int dmg = previewDamageFor(pid, card, findMonster(target));
             actions_.emplaceBottom<DamageAction>(target, dmg, DamageType::Normal, true, false, MonsterInstanceId::invalid(), pid);
@@ -1012,14 +1103,14 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
     } else if (id == "star_forge") {
         actions_.emplaceBottom<ForgeAction>(card.magic(), pid);
     } else if (id == "astral_pulse") {
-        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid);
+        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid, wristBonus);
     } else if (id == "reflect") {
         actions_.emplaceBottom<ApplyPowerAction>(true, MonsterInstanceId::invalid(), PowerId::Thorns, card.magic(), false, pid);
     } else if (id == "summon_forth") {
         actions_.emplaceBottom<ForgeAction>(card.magic(), pid);
         actions_.emplaceBottom<SummonForthAction>(pid);
     } else if (id == "comet") {
-        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid);
+        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid, wristBonus);
         for (const auto& m : monsters_) {
             if (m.isAlive()) {
                 actions_.emplaceBottom<ApplyPowerAction>(false, m.uid, PowerId::Vulnerable, card.magic(), false, pid);
@@ -1069,7 +1160,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
     } else if (id == "radiate") {
         const int hits = std::max(0, player.starsGainedThisTurn);
         for (int i = 0; i < hits; ++i) {
-            actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid);
+            actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid, wristBonus);
         }
     } else if (id == "monologue") {
         actions_.emplaceBottom<ApplyPowerAction>(true, MonsterInstanceId::invalid(), PowerId::Strength, card.magic(), false, pid);
@@ -1082,7 +1173,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
         actions_.emplaceBottom<GainEnergyAction>(2, pid);
         actions_.emplaceBottom<DrawCardsAction>(card.magic(), pid);
     } else if (id == "meteor_shower") {
-        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid);
+        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid, wristBonus);
         for (const auto& m : monsters_) {
             if (m.isAlive()) {
                 actions_.emplaceBottom<ApplyPowerAction>(false, m.uid, PowerId::Weak, card.magic(), false, pid);
@@ -1099,7 +1190,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
     } else if (id == "genesis") {
         actions_.emplaceBottom<ApplyPowerAction>(true, MonsterInstanceId::invalid(), PowerId::Genesis, card.magic(), false, pid);
     } else if (id == "supernova") {
-        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid);
+        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid, wristBonus);
     } else if (id == "celestial_anvil") {
         actions_.emplaceBottom<ForgeAction>(card.magic(), pid);
         actions_.emplaceBottom<SummonForthAction>(pid);
@@ -1126,7 +1217,7 @@ bool CombatEngine::dispatchCardEffects(PlayerCombatSlot& slot,
     } else if (id == "trip") {
         actions_.emplaceBottom<ApplyPowerAction>(false, target, PowerId::Vulnerable, card.magic(), false, pid);
     } else if (id == "dramatic_entrance") {
-        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid);
+        actions_.emplaceBottom<DamageAllEnemiesAction>(card.baseDamage(), false, false, DamageType::Normal, pid, wristBonus);
     } else if (id == "dark_shackles") {
         actions_.emplaceBottom<TempStrengthDownAction>(target, card.magic(), pid);
     } else if (id == "panacea") {
@@ -1174,7 +1265,10 @@ bool CombatEngine::usePotionAs(PlayerId actorId,
                                int slotIndex,
                                MonsterInstanceId target,
                                PlayerId targetAlly) {
-    if (isCombatOver() || hasPendingCardChoice(actorId)) return false;
+    if (isCombatOver() || hasPendingCardChoice(actorId) || isPlayerTurnReady(actorId) ||
+        fsm_.currentState() != CombatPhase::PlayerInput) {
+        return false;
+    }
     Player* actor = findPlayer(actorId);
     if (!actor || !actor->isAlive()) return false;
     if (slotIndex < 0 || slotIndex >= static_cast<int>(actor->potions.size())) return false;
@@ -1183,7 +1277,8 @@ bool CombatEngine::usePotionAs(PlayerId actorId,
     if (!PotionExecutor::useInCombat(*this, pid, target, actorId, resolvedAlly)) {
         return false;
     }
-    actor->potions[slotIndex].defId.clear();
+    if (stablePotionSlots_) actor->potions[slotIndex].defId.clear();
+    else actor->potions.erase(actor->potions.begin() + slotIndex);
     bus_.publish(PotionUsedEvent{slotIndex, pid, actorId});
     return true;
 }
@@ -1197,17 +1292,22 @@ bool CombatEngine::endPlayerTurnAs(PlayerId actorId) {
 }
 
 bool CombatEngine::setPlayerTurnReady(PlayerId actorId, bool ready) {
-    if (isCombatOver() || fsm_.currentState() != CombatPhase::PlayerInput || !actions_.isIdle()) {
+    if (isCombatOver()) return false;
+    const CombatPhase curPhase = fsm_.currentState();
+    if (curPhase != CombatPhase::PlayerInput && curPhase != CombatPhase::WaitingForCardChoice) {
         return false;
     }
     PlayerCombatSlot* slot = slotFor(actorId);
     if (!slot || !slot->player || !slot->player->isAlive() || slot->pendingChoice.active) {
         return false;
     }
+    if (!ready && slot->turnForcedEnded) {
+        return false;
+    }
     slot->turnEnded = ready;
     turnBarrier_.setPlayerReady(actorId, ready);
     bus_.publish(PlayerTurnReadyEvent{actorId, ready});
-    if (turnBarrier_.allLivingReady()) {
+    if (turnBarrier_.allLivingReady() && !hasAnyPendingCardChoice() && actions_.isIdle()) {
         fsm_.transitionTo(CombatPhase::PlayerTurnEnd);
     }
     return true;
@@ -1216,6 +1316,76 @@ bool CombatEngine::setPlayerTurnReady(PlayerId actorId, bool ready) {
 bool CombatEngine::hasPendingCardChoice(PlayerId actorId) const {
     const PlayerCombatSlot* s = slotFor(actorId);
     return s && s->pendingChoice.active;
+}
+
+bool CombatEngine::hasAnyPendingCardChoice() const noexcept {
+    for (const auto& s : slots_) {
+        if (s.pendingChoice.active) return true;
+    }
+    return false;
+}
+
+PlayerId CombatEngine::pendingCardChoicePlayer() const noexcept {
+    for (const auto& s : slots_) {
+        if (s.pendingChoice.active && s.player) return s.player->uid;
+    }
+    return PlayerId::invalid();
+}
+
+bool CombatEngine::isPlayerTurnForcedEnded(PlayerId actorId) const {
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s && s->turnForcedEnded;
+}
+
+const std::vector<CardInstance>& CombatEngine::handOf(PlayerId actorId) const {
+    static const std::vector<CardInstance> kEmpty;
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s ? s->hand : kEmpty;
+}
+
+const std::vector<CardInstance>& CombatEngine::drawPileOf(PlayerId actorId) const {
+    static const std::vector<CardInstance> kEmpty;
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s ? s->drawPile : kEmpty;
+}
+
+const std::vector<CardInstance>& CombatEngine::discardPileOf(PlayerId actorId) const {
+    static const std::vector<CardInstance> kEmpty;
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s ? s->discardPile : kEmpty;
+}
+
+const std::vector<CardInstance>& CombatEngine::exhaustPileOf(PlayerId actorId) const {
+    static const std::vector<CardInstance> kEmpty;
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s ? s->exhaustPile : kEmpty;
+}
+
+const PendingCardChoice& CombatEngine::pendingCardChoiceOf(PlayerId actorId) const {
+    static const PendingCardChoice kEmpty;
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s ? s->pendingChoice : kEmpty;
+}
+
+bool CombatEngine::isPlayerTurnReady(PlayerId actorId) const {
+    const PlayerCombatSlot* s = slotFor(actorId);
+    return s && s->turnEnded;
+}
+
+int CombatEngine::livingPlayerCount() const {
+    int c = 0;
+    for (const auto& s : slots_) {
+        if (s.player && s.player->isAlive()) ++c;
+    }
+    return c;
+}
+
+int CombatEngine::livingReadyCount() const {
+    int c = 0;
+    for (const auto& s : slots_) {
+        if (s.player && s.player->isAlive() && s.turnEnded) ++c;
+    }
+    return c;
 }
 
 std::vector<Player*> CombatEngine::party() const {
@@ -1318,6 +1488,9 @@ void CombatEngine::finishPlayerTurn() {
             }
         }
         s.hand = std::move(retained);
+        for (auto& c : s.hand) c.tempTurnCost = -1;
+        for (auto& c : s.drawPile) c.tempTurnCost = -1;
+        for (auto& c : s.discardPile) c.tempTurnCost = -1;
         const int moveTotal = static_cast<int>(endMoves.size());
         for (int mi = 0; mi < moveTotal; ++mi) {
             const auto& rec = endMoves[static_cast<std::size_t>(mi)];
@@ -1381,7 +1554,7 @@ void CombatEngine::flushActions() {
 }
 
 bool CombatEngine::stepVisual(float dt) {
-    if (hasPendingCardChoice()) {
+    if (hasAnyPendingCardChoice()) {
         return false;
     }
     if (visualWaitTimer_ > 0.0f) {
@@ -1811,7 +1984,7 @@ void CombatEngine::beginCardChoice(CardChoicePurpose purpose, PickRange range, c
     }
     s->pendingChoice.candidates = std::move(candidates);
     fsm_.transitionTo(CombatPhase::WaitingForCardChoice);
-    bus_.publish(CardChoiceRequestedEvent{purpose, s->pendingChoice.minPick, s->pendingChoice.maxPick, title});
+    bus_.publish(CardChoiceRequestedEvent{purpose, s->pendingChoice.minPick, s->pendingChoice.maxPick, title, actorId});
 }
 
 bool CombatEngine::resolvePendingCardChoice(const std::vector<CardInstanceId>& chosenUids) {
@@ -1839,10 +2012,13 @@ bool CombatEngine::resolvePendingCardChoiceAs(PlayerId actorId, const std::vecto
     s->pendingChoice = PendingCardChoice{};
 
     applyChoiceToCards(*s, purpose, chosenUids);
-    if (!isCombatOver()) {
+    if (!isCombatOver() && !hasAnyPendingCardChoice()) {
         fsm_.transitionTo(CombatPhase::PlayerInput);
+        if (turnBarrier_.allLivingReady() && actions_.isIdle()) {
+            fsm_.transitionTo(CombatPhase::PlayerTurnEnd);
+        }
     }
-    bus_.publish(CardChoiceResolvedEvent{purpose, chosenCount});
+    bus_.publish(CardChoiceResolvedEvent{purpose, chosenCount, actorId});
     return true;
 }
 
@@ -2013,7 +2189,8 @@ void CombatEngine::onPlayerLostHp(int amount, PlayerId playerId) {
         for (auto it = p.potions.begin(); it != p.potions.end(); ++it) {
             if (it->defId == "fairy_potion") {
                 const int slot = static_cast<int>(it - p.potions.begin());
-                it->defId.clear();
+                if (stablePotionSlots_) it->defId.clear();
+                else p.potions.erase(it);
                 bus_.publish(PotionUsedEvent{slot, "fairy_potion", p.uid});
                 const int reviveHp = std::max(1, (p.maxHp() * 30) / 100);
                 p.initHp(reviveHp, p.maxHp());

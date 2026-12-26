@@ -159,7 +159,7 @@ struct Fixture final : IBattleLayoutQuery, IBattleUiFeedback, IDeckViewData,
     }
 
     void run() {
-        REQUIRE(ContentLoader::loadFromDirectory("battle/integration/data", content, presets));
+        REQUIRE(ContentLoader::loadFromDirectory("battle/logic/data", content, presets));
         button("DeckButton", 100);
         button("ChoiceConfirmButton", 140);
         button("AbandonButton", 160);

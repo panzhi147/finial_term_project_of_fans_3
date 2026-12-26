@@ -1,5 +1,15 @@
 # 战斗层 API 参考
 
+> [九层客户端](INTEGRATION-CHECKLIST.md) 的单人和联机战斗共用 `CombatScene`、`BattleService`、QA 输入和 `Playback`。单人模式由 `RunState::finishCombat` 结算，联机由房主裁定。本文的独立快照构造和手动增量回写仅适用于快照调用方。
+
+## 客户端接入补充
+
+- 从 `RunState::battleService()` 借用服务。离开战斗前解除交互绑定。下一个房间须重新取得服务，禁止保存跨房间指针。
+- 联机模式下，`submit` 或 `submitChoice` 的 `accepted` 表示本机校验和命令发送成功。房主仍可能拒绝操作。界面在权威快照到达后更新，拒绝原因通过 `coopNoticeText()` 显示。`run()` 不会替房主推进战斗。
+- `readyActors` 仅列出本机可操作的角色。玩家已准备且仍可撤销时，`options` 仅提供 `EndTurn`，再次提交即取消准备。强制结束的角色无法撤销。只显示本机玩家的选牌请求。
+- 直接使用 `BattleView` 或 `ActionOption::targets` 里的编号，不要将网络协议中的原始怪物编号直接传给战斗接口。联机结束后以房主快照为准，`outcome()` 不承担网络存档或全队增量回放。断线重同步不会补发历史表现事件。
+- `Playback` 统一消费单人和联机事件。状态栏、交互层和浮窗只读 `view()`、`pile()` 等查询结果。
+
 [构建与测试](battle/logic/README.md) · [行为指南](battle-layer-behavior-guide.md) · [内容配置](battle-content.md)
 
 本分支提供完整源码。直接链接 `spire_battle` 即可使用牌堆查询和重洗事件，无需应用补丁。
@@ -16,6 +26,7 @@
 | 交互 | `previewCard`、`ActionOption::starCost/xCost`、卡牌特性标志 | 先查能否拿起，选好目标后再查询预览 |
 | 渲染 | `BattleEvent::cardUid/slot/blocked`、新增角色资源与敌人意图详情 | 同名卡牌按实例关联，药水按槽位关联 |
 | 单局回写 | `ConsumePotion.b`、`GainPotion` 和 `RelicCounter` | 依次应用增量，保留槽位编号，新增枚举值需要补充分支 |
+| 单局奖励和商店 | `CardDef::cardClass`、`CardDef::multiplayerOnly` | 由内容加载器从卡牌表读取。职业键与角色的 heroClass 对应，无色牌使用 Colorless。单人模式排除联机专属牌 |
 | 内容维护 | `ContentLoader`、`ContentRegistry::findEvent` 及字符串 ID 查询 | 读取 JSON 内容，重载成功后仅新战斗使用新版本 |
 
 本次区间选择更新保留 `pendingChoice()` 和 `submitChoice()` 的签名。`CardInstance`、`CardDef` 和 `EffectSpec` 追加了可选字段，单局层、交互层与战斗静态库应使用同一版本的头文件重新编译。

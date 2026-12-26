@@ -149,6 +149,8 @@ void project(detail::Catalog& cat, ContentRegistry& out) {
         CardDef c;
         c.id=index(cat.cards,row.apiId,row.id);
         c.slug=row.id;
+        c.cardClass=row.cardClass;
+        c.multiplayerOnly=row.multiplayerOnly;
         c.name=row.name;
         c.key="card."+row.id+".name";
         c.description=row.desc;
@@ -283,6 +285,11 @@ bool ContentLoader::loadFromDirectory(const std::string& dir, ContentRegistry& r
         if (error) *error=ex.what();
         return false;
     }
+}
+
+void ContentLoader::installCampaignContent(const ContentRegistry& source) {
+    if (!source.catalog) throw std::invalid_argument("Missing campaign catalog");
+    ::spire::ContentDatabase::instance() = source.catalog->database;
 }
 
 BattleSnapshot ContentLoader::buildSnapshotFromPreset(const CharacterPreset& preset, EntityId id) {

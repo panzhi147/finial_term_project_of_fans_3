@@ -31,6 +31,9 @@ public:
         std::unordered_map<std::string, CharacterPreset>& outCharacters,
         std::string* outError = nullptr);
 
+    /// 桌面单局从通过校验的战斗内容库初始化原生数据库。仅在主菜单调用。
+    static void installCampaignContent(const ContentRegistry& source);
+
     /// 根据角色预设构建战前快照（供 Run 层或测试使用）。
     static BattleSnapshot buildSnapshotFromPreset(
         const CharacterPreset& preset,

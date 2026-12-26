@@ -27,6 +27,16 @@ enum class CharacterClass {
     Regent
 };
 
+inline const char* characterNameCn(CharacterClass c) noexcept {
+    switch (c) {
+        case CharacterClass::Ironclad:    return "铁甲战士";
+        case CharacterClass::Silent:      return "静谧猎手";
+        case CharacterClass::Necrobinder: return "亡灵契约师";
+        case CharacterClass::Regent:      return "星穹摄政王";
+    }
+    return "铁甲战士";
+}
+
 inline const char* characterClassKey(CharacterClass c) noexcept {
     switch (c) {
         case CharacterClass::Ironclad:    return "Ironclad";
@@ -35,6 +45,36 @@ inline const char* characterClassKey(CharacterClass c) noexcept {
         case CharacterClass::Regent:      return "Regent";
     }
     return "Ironclad";
+}
+
+inline const char* characterSpriteKey(CharacterClass c) noexcept {
+    switch (c) {
+        case CharacterClass::Ironclad:    return "hero_ironclad";
+        case CharacterClass::Silent:      return "hero_silent";
+        case CharacterClass::Necrobinder: return "hero_necrobinder";
+        case CharacterClass::Regent:      return "hero_regent";
+    }
+    return "hero_ironclad";
+}
+
+inline int characterMaxHp(CharacterClass c) noexcept {
+    switch (c) {
+        case CharacterClass::Ironclad:    return 80;
+        case CharacterClass::Silent:      return 70;
+        case CharacterClass::Necrobinder: return 66;
+        case CharacterClass::Regent:      return 75;
+    }
+    return 80;
+}
+
+inline const char* characterStarterRelic(CharacterClass c) noexcept {
+    switch (c) {
+        case CharacterClass::Ironclad:    return "burning_blood";
+        case CharacterClass::Silent:      return "ring_of_the_snake";
+        case CharacterClass::Necrobinder: return "bound_phylactery";
+        case CharacterClass::Regent:      return "crown_of_stars";
+    }
+    return "burning_blood";
 }
 
 enum class CardType {

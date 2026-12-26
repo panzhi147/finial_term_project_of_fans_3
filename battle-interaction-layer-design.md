@@ -1,9 +1,11 @@
 # 交互层设计说明（cocos2d-x 3.17 · 鼠标与触摸交互）
 
+> 当前实现以 [QA 交互接口](battle/interaction/battle_interaction_api.hpp) 为准。单人和联机都由 [CombatScene](battle/interaction/scenes/CombatScene.cpp) 装配。房间奖励与地图选路交由 [单局交互](run/interaction/) 处理。
+
 > 适用项目：Slay the Tower（杀戮尖塔类卡牌冒险）
 > 交互层版本：v1
 > 输入范围：鼠标左键点击/拖动/滚轮，以及单指触摸点击/滑动；不处理键盘、右键、中键、横向滚轮、多指手势。
-> 相关文档：[battle_service_api.hpp](battle_service_api.hpp)、[battle-layer-integration-handbook.md](battle-layer-integration-handbook.md)、[battle-layer-behavior-guide.md](battle-layer-behavior-guide.md)
+> 相关文档：[battle_service_api.hpp](battle_service_api.hpp)、[九层接入说明](INTEGRATION-CHECKLIST.md)、[battle-layer-behavior-guide.md](battle-layer-behavior-guide.md)
 
 ---
 
@@ -289,9 +291,9 @@ battle/interaction/
 ├── battle_interaction_actions.cpp    // 卡牌/药水/按钮/选择请求/战利品/拖动等动作
 └── battle_interaction_service.cpp    // BattleService 适配/提交/状态分发/拒绝处理
 
-battle/content/
+shared/content/
 ├── battle_content_api.hpp            // 角色与卡牌内容目录的唯一对外头文件（只读查询）
-└── battle_content.cpp                // 内容层实现（查表/校验/返回定义）
+└── battle_content.cpp                // 旧占位内容目录。正式数据由 ContentLoader 加载
 ```
 
 `battle_content_api.hpp` 是独立的内容目录头文件，不属于交互层内部实现；交互层、渲染层、单局层、全局层都可以只读 include 它，用来查询角色与卡牌效果。

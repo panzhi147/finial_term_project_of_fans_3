@@ -8,6 +8,7 @@
 namespace spire {
 
 class CombatEngine;
+class RunState;
 
 class IPotionEffect {
 public:
@@ -34,6 +35,11 @@ public:
                             MonsterInstanceId target,
                             PlayerId actorId = PlayerId(1),
                             PlayerId targetAlly = PlayerId(1));
+    static bool useOutsideCombat(RunState& run, int slotIndex, PlayerId targetAlly = PlayerId(1));
+    static bool useOutsideCombatForPlayer(RunState& run,
+                                          PlayerId actorId,
+                                          int slotIndex,
+                                          PlayerId targetAlly = PlayerId::invalid());
 };
 
 } // namespace spire

@@ -1,5 +1,15 @@
 # 战斗层接入与行为指南
 
+> [九层客户端](INTEGRATION-CHECKLIST.md) 的单人和联机战斗共用 `CombatScene`、`BattleService`、QA 输入和 `Playback`。单人模式由 `RunState::finishCombat` 结算，联机由房主裁定。本文的独立快照构造和手动增量回写仅适用于快照调用方。
+
+## 客户端接入补充
+
+- 从 `RunState::battleService()` 借用服务。离开战斗前解除交互绑定。下一个房间须重新取得服务，禁止保存跨房间指针。
+- 联机模式下，`submit` 或 `submitChoice` 的 `accepted` 表示本机校验和命令发送成功。房主仍可能拒绝操作。界面在权威快照到达后更新，拒绝原因通过 `coopNoticeText()` 显示。`run()` 不会替房主推进战斗。
+- `readyActors` 仅列出本机可操作的角色。玩家已准备且仍可撤销时，`options` 仅提供 `EndTurn`，再次提交即取消准备。强制结束的角色无法撤销。只显示本机玩家的选牌请求。
+- 直接使用 `BattleView` 或 `ActionOption::targets` 里的编号，不要将网络协议中的原始怪物编号直接传给战斗接口。联机结束后以房主快照为准，`outcome()` 不承担网络存档或全队增量回放。断线重同步不会补发历史表现事件。
+- `Playback` 统一消费单人和联机事件。状态栏、交互层和浮窗只读 `view()`、`pile()` 等查询结果。
+
 本指南面向单局逻辑（R-L）、战斗交互（B-I）、战斗渲染（B-R）与全局逻辑（G-L）开发者。战斗逻辑（B-L）负责实现和维护 `battle_service_api.hpp` 中的 `BattleService`。示例使用 C++17。
 
 **接入入口**　每场战斗由 R-L 创建一个 `BattleService`。B-I 提交玩家请求，B-R 消费表现事件，R-L 在结束后回写结果，G-L 通过单局事件更新档案。模块编号见[项目开发分工与协作规范](team-responsibilities.md)，战斗核心的调度与效果实现见[战斗层 API 参考](battle-layer-api.md)。

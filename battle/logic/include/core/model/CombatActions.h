@@ -19,7 +19,9 @@ public:
                  bool targetIsPlayer = false,
                  MonsterInstanceId sourceMonster = MonsterInstanceId::invalid(),
                  PlayerId playerId = PlayerId(1),
-                 bool fromTankRedirect = false)
+                 bool fromTankRedirect = false,
+                 int fatalMaxHpGain = 0,
+                 int fatalGoldGain = 0)
         : target_(target),
           amount_(amount),
           type_(type),
@@ -27,7 +29,9 @@ public:
           targetIsPlayer_(targetIsPlayer),
           sourceMonster_(sourceMonster),
           playerId_(playerId),
-          fromTankRedirect_(fromTankRedirect) {}
+          fromTankRedirect_(fromTankRedirect),
+          fatalMaxHpGain_(fatalMaxHpGain),
+          fatalGoldGain_(fatalGoldGain) {}
 
     void execute(CombatEngine& ctx) override;
     float visualDelay() const noexcept override { return 0.14f; }
@@ -41,6 +45,8 @@ private:
     MonsterInstanceId sourceMonster_;
     PlayerId playerId_;
     bool fromTankRedirect_;
+    int fatalMaxHpGain_;
+    int fatalGoldGain_;
 };
 
 class DamageAllEnemiesAction final : public ActionBase<DamageAllEnemiesAction, CombatEngine> {
@@ -51,12 +57,14 @@ public:
                            bool healFromUnblocked = false,
                            bool isPrecomputed = false,
                            DamageType damageType = DamageType::Normal,
-                           PlayerId actorId = PlayerId(1))
+                           PlayerId actorId = PlayerId(1),
+                           int extraFlatBonus = 0)
         : baseDamage_(baseDamage),
           healFromUnblocked_(healFromUnblocked),
           isPrecomputed_(isPrecomputed),
           damageType_(damageType),
-          actorId_(actorId) {}
+          actorId_(actorId),
+          extraFlatBonus_(extraFlatBonus) {}
 
     void execute(CombatEngine& ctx) override;
     float visualDelay() const noexcept override { return 0.16f; }
@@ -67,20 +75,22 @@ private:
     bool isPrecomputed_;
     DamageType damageType_;
     PlayerId actorId_;
+    int extraFlatBonus_;
 };
 
 class RandomEnemyDamageAction final : public ActionBase<RandomEnemyDamageAction, CombatEngine> {
 public:
     static const char* StaticTypeName() noexcept { return "RandomEnemyDamageAction"; }
 
-    explicit RandomEnemyDamageAction(int baseDamage, PlayerId actorId = PlayerId(1))
-        : baseDamage_(baseDamage), actorId_(actorId) {}
+    explicit RandomEnemyDamageAction(int baseDamage, PlayerId actorId = PlayerId(1), int extraFlatBonus = 0)
+        : baseDamage_(baseDamage), actorId_(actorId), extraFlatBonus_(extraFlatBonus) {}
     void execute(CombatEngine& ctx) override;
     float visualDelay() const noexcept override { return 0.11f; }
 
 private:
     int baseDamage_;
     PlayerId actorId_;
+    int extraFlatBonus_;
 };
 
 class GainBlockAction final : public ActionBase<GainBlockAction, CombatEngine> {
@@ -234,10 +244,12 @@ private:
 class PiercingWailAction final : public ActionBase<PiercingWailAction, CombatEngine> {
 public:
     static const char* StaticTypeName() noexcept { return "PiercingWailAction"; }
-    explicit PiercingWailAction(int amount) : amount_(amount) {}
+    explicit PiercingWailAction(int amount, PlayerId actorId = PlayerId(1))
+        : amount_(amount), actorId_(actorId) {}
     void execute(CombatEngine& ctx) override;
 private:
     int amount_;
+    PlayerId actorId_;
 };
 
 class UpgradeHandAction final : public ActionBase<UpgradeHandAction, CombatEngine> {
@@ -278,14 +290,15 @@ private:
 class BaneSecondHitAction final : public ActionBase<BaneSecondHitAction, CombatEngine> {
 public:
     static const char* StaticTypeName() noexcept { return "BaneSecondHitAction"; }
-    BaneSecondHitAction(MonsterInstanceId target, int baseDamage, PlayerId actorId = PlayerId(1))
-        : target_(target), baseDamage_(baseDamage), actorId_(actorId) {}
+    BaneSecondHitAction(MonsterInstanceId target, int baseDamage, PlayerId actorId = PlayerId(1), int extraFlatBonus = 0)
+        : target_(target), baseDamage_(baseDamage), actorId_(actorId), extraFlatBonus_(extraFlatBonus) {}
     void execute(CombatEngine& ctx) override;
     float visualDelay() const noexcept override { return 0.04f; }
 private:
     MonsterInstanceId target_;
     int baseDamage_;
     PlayerId actorId_;
+    int extraFlatBonus_;
 };
 
 class BodySlamAction final : public ActionBase<BodySlamAction, CombatEngine> {

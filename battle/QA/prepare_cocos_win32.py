@@ -9,6 +9,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / "cocos2dx" / "cocos2d-x-cocos2d-x-3.17" / "cocos2d-x-cocos2d-x-3.17"
+ENGINE = Path(os.environ.get("COCOS317_SOURCE", ENGINE)).resolve()
 STAGE = ROOT / "build" / "qa32"
 ARCHIVE = STAGE / "deps.zip"
 URL = "https://codeload.github.com/cocos2d/cocos2d-x-3rd-party-libs-bin/zip/refs/tags/v3-deps-142"
@@ -16,7 +17,13 @@ DIGEST = "8ca87af34eba88f7fdb6ce2dac5f6f238b1f74ec3780f4dc233610bc72404272"
 
 
 def stage():
+    if not (ENGINE / "cocos/2d/libcocos2d.vcxproj").is_file():
+        raise RuntimeError("Set COCOS317_SOURCE to an unpacked Cocos2d-x 3.17 tree")
+    if ENGINE == STAGE:
+        raise RuntimeError("Use a separate engine source directory")
     STAGE.mkdir(parents=True, exist_ok=True)
+    if (ENGINE / "licenses").is_dir():
+        shutil.copytree(ENGINE / "licenses", STAGE / "licenses", dirs_exist_ok=True)
     if not ARCHIVE.exists():
         temp = ARCHIVE.with_suffix(".part")
         urllib.request.urlretrieve(URL, temp)

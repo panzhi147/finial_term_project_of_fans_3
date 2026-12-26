@@ -233,7 +233,7 @@
     "act":3,
     "body":"一座高耸入云的巨型石像正在凝视你，石像张开巨口似乎愿意回应虔诚的献祭。",
     "choices":[
-      {"id":"mh_heal","label":"[献祭最大生命] 最大生命减少 4 点，回复 50% 生命","effect":"heal_percent:50"},
+      {"id":"mh_heal","label":"[献祭最大生命] 最大生命减少 4 点，回复 50% 生命","effect":"maxhp_loss_heal_percent:4:50"},
       {"id":"mh_gold","label":"[拾取神像馈赠] 获得 150 金币","effect":"gain_gold:150"},
       {"id":"mh_leave","label":"[离开] 默然前行","effect":"leave"}
     ]

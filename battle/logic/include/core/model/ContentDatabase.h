@@ -3,6 +3,7 @@
 #include "core/generic/DataTable.h"
 #include "core/model/Types.h"
 #include <array>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -149,6 +150,8 @@ struct EventDef {
  */
 class ContentDatabase {
 public:
+    using TextReaderFn = std::function<bool(const std::string& relativePath, std::string& outText)>;
+
     static ContentDatabase& instance();
 
     // Bind lookups performed by the original engine to this match, including nested calls.
@@ -164,6 +167,7 @@ public:
     void upsertPotion(PotionDef def) { potions_.upsert(std::move(def)); }
 
     bool loadFromDirectory(const std::string& dataDir, std::string* outError = nullptr);
+    bool loadFromReader(TextReaderFn reader, const std::string& externalModsDir = "", std::string* outError = nullptr);
     bool reload(std::string* outError = nullptr);
     bool loadModFile(const std::string& modJsonPath, std::string* outError = nullptr);
     int loadModsFromDirectory(const std::string& modsDir,
@@ -178,6 +182,7 @@ public:
     const std::string& dataDir() const noexcept { return dataDir_; }
     const std::vector<std::string>& loadedModNames() const noexcept { return loadedMods_; }
     bool isLoaded() const noexcept { return loaded_; }
+    std::string contentFingerprint() const;
 
     const CardDef* findCard(const std::string& id) const;
     const MonsterDef* findMonster(const std::string& id) const;
@@ -204,6 +209,7 @@ public:
 private:
 
     bool loadEventsFile(const std::string& path, std::string* outError, bool upsertMode = false);
+    bool loadEventsJsonString(const std::string& jsonText, std::string* outError, bool upsertMode = false);
 
     GenericTable<std::string, CardDef> cards_;
     GenericTable<std::string, MonsterDef> monsters_;
@@ -211,6 +217,8 @@ private:
     GenericTable<std::string, PotionDef> potions_;
     std::vector<EventDef> events_;
     std::string dataDir_;
+    std::string externalModsDir_;
+    TextReaderFn reader_;
     std::vector<std::string> loadedMods_;
     bool loaded_ = false;
 };
