@@ -1,8 +1,8 @@
 # 团队游戏工程 · 九层协作版
 
-[项目文档](项目文档.md) · [试玩说明](docs/WIN32-PLAY.md) · [九模块接入、来源与缺项](INTEGRATION-CHECKLIST.md) · [战斗 API](battle-layer-api.md) · [QA 接入](battle/QA/WIN32.md) · [团队分工](team-responsibilities.md)
+[项目文档](项目文档.md) · [命令行与日志](docs/CLI.md) · [试玩说明](docs/WIN32-PLAY.md) · [九模块接入、来源与缺项](INTEGRATION-CHECKLIST.md) · [战斗 API](battle-layer-api.md) · [QA 接入](battle/QA/WIN32.md) · [团队分工](team-responsibilities.md)
 
-桌面目标 `SpireCampaign` 使用 Cocos2d-x 3.17、Win32 x86 和 C++17。[应用入口](application/win32/main.cpp) 创建客户端，[SceneNavigator](application/scenes/SceneNavigator.cpp) 切换场景。单人和联机共用同一个 [CombatScene](battle/interaction/scenes/CombatScene.cpp)、QA 输入、战斗服务和渲染器。联机操作由房主裁定。
+桌面目标 `SpireCampaign` 使用 Cocos2d-x 3.17、Win32 x86 和 C++17。[应用入口](application/win32/main.cpp) 创建客户端，[SceneNavigator](application/scenes/SceneNavigator.cpp) 切换场景。单人和联机共用同一个 [CombatScene](battle/interaction/scenes/CombatScene.cpp)、QA 输入、战斗服务和渲染器。联机操作由房主裁定。默认启动图形客户端；带 `--bycmd` 启动 Win32 文字模式，两种模式共用逻辑层、存档、设置与事件日志。
 
 ## 代码归属
 
@@ -43,6 +43,19 @@ $env:COCOS317_STAGE = (Resolve-Path build/qa32).Path
 - 选牌与联机回归可运行 `ctest --test-dir build/campaign317 -C Release --output-on-failure -R "card_offers|coop_battle_bridge|myspire_core|relay_local|campaign_win32"`。测试使用独立的内容目录，正式牌池不加载战斗契约测试卡。
 - 测试套件使用本机 TCP 端口 29555 和 29557。若需手动启动联调中继，可执行 `python server/spire_cloud_server.py --host 127.0.0.1 --port 27555 --health-port 27557`。进入大厅后可编辑服务器地址。
 - 当前分支的集成测试从根目录运行。[上游资料](docs/myspire/) 留作规则和协议参考，涉及原版 Cocos 4.0 的构建步骤仅适用于上游。
+
+## 命令行模式与日志
+
+在 Release 目录执行 `.\SpireCampaign.exe --bycmd` 进入 Win32 文字模式。文字模式在创建 Cocos 应用前启动，不打开窗口，复用同一套逻辑层、内容表、存档与设置，支持逐行输入、管道脚本以及完整的单人/联机流程。
+
+```powershell
+& .\SpireCampaign.exe --bycmd
+Get-Content script.txt | & .\SpireCampaign.exe --bycmd
+```
+
+常用命令包括 `help [命令]`、`status`、`new [职业] [种子]`、`continue`、`multiplayer`、`map [编号|all|cancel]`、`blessing 选项 [牌组编号]`、`play 手牌 [目标]`、`potion 编号 [目标]`、`end`、`choice [编号...|clear|confirm|skip]`、`reward ...`、`shop ...`、`rest ...`、`save`、`abandon`、`quit`。联机使用 `net name`、`net host`、`net join`、`net cloud-host`、`net cloud-join`、`net enter`、`net hero`、`net ready`、`net start`、`net leave`。完整命令表、示例与可见性规则见 [docs/CLI.md](docs/CLI.md)，设计说明见 [docs/CLI-DESIGN.md](docs/CLI-DESIGN.md)。
+
+GUI 与文字模式都会在 exe 目录生成 `spire-yyyyMMdd-HHmmss-进程号.log`，目录不可写时写入 `%LOCALAPPDATA%\SpireCampaign\logs`。日志按 UTF-8 逐条刷新，记录新局/继续、地图、状态快照、房间操作、战斗事件、遗物触发、奖励、联机命令与结算。单局结束或返回标题只结束当前区段，同一进程后续对局继续写入同一文件；`quit`、窗口关闭或进程退出时释放文件。日志包含全体玩家状态，适合本地复盘与问题定位。
 
 ## 单局接口与回放
 
