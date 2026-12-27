@@ -1,0 +1,71 @@
+{
+  "modName": "Example Custom Pack",
+  "cards": [
+    {
+      "apiId": 50001,
+      "id": "mod_flare_blade",
+      "cardClass": "Colorless",
+      "name": "耀斑裂斩",
+      "type": "Attack",
+      "rarity": "Uncommon",
+      "target": "SingleEnemy",
+      "cost": 1,
+      "upgradedCost": 1,
+      "damage": 9,
+      "upgradedDamage": 13,
+      "block": 0,
+      "upgradedBlock": 0,
+      "magic": 2,
+      "upgradedMagic": 3,
+      "exhaust": false,
+      "upgradedExhaust": false,
+      "ethereal": false,
+      "innate": false,
+      "retain": false,
+      "xCost": false,
+      "art": "art_twin_strike",
+      "desc": "【Mod】造成 {D} 点伤害，给予 {M} 层易伤。",
+      "effects": [
+        {"op": "damage", "useCardStat": true},
+        {"op": "apply_power_target", "value": 2, "upgradedValue": 3, "param": "Vulnerable"}
+      ]
+    }
+  ],
+  "monsters": [
+    {
+      "apiId": 50001,
+      "id": "mod_crystal_golem",
+      "name": "晶核魔像",
+      "tier": "Normal",
+      "act": 2,
+      "minHp": 60,
+      "maxHp": 60,
+      "sprite": "enemy_cubex_construct",
+      "scale": 1.0,
+      "tint": [125, 225, 255],
+      "aiMode": "cycle",
+      "startPowers": [
+        {"power": "Metallicize", "amount": 5}
+      ],
+      "moves": [
+        {"moveId": 1, "name": "棱镜脉冲", "intent": "Attack", "damage": 9, "hits": 1},
+        {"moveId": 2, "name": "晶壁护盾", "intent": "DefendBuff", "block": 8, "buffPower": "Strength", "buffAmount": 2}
+      ]
+    }
+  ],
+  "relics": [
+    {
+      "apiId": 50001,
+      "id": "mod_prism_shard",
+      "name": "棱光碎片",
+      "tier": "Common",
+      "relicClass": "All",
+      "icon": "relic_lantern",
+      "desc": "【Mod】每场战斗开始获得 8 点格挡；第 2 回合开始额外获得 1 点能量。",
+      "triggers": [
+        {"hook": "onCombatStart", "op": "block", "value": 8},
+        {"hook": "onTurnStart", "triggerTurn": 2, "op": "gain_energy", "value": 1}
+      ]
+    }
+  ]
+}

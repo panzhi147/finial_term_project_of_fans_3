@@ -1,8 +1,10 @@
 # 单局层行为指南
 
-> 本文保留原有 Match 快照模式的约定。新版单局、全局会话和工程依赖见 [接入说明](README.md)。
+> `Match` 和 `RunSession` 是保留的单局调用入口。`RunSession` 内部使用 `RunState` 持有服务和阶段。桌面客户端与旧回放使用不同的路线规则，同一局只创建一个入口。详见[九层接入说明](INTEGRATION-CHECKLIST.md)。
 
-[API 参考](run-layer-api.md) · [团队分工](team-responsibilities.md) · [配套战斗层行为指南](https://github.com/panzhi147/finial_term_project_of_fans_3/blob/be1cbc1e7f9bb1ed1b3087bb68272425954f1ce6/battle-layer-behavior-guide.md)
+[API 参考](run-layer-api.md) · [团队分工](team-responsibilities.md) · [配套战斗层行为指南](battle-layer-behavior-guide.md)
+
+下文的选路、领奖和 RUN2 记录流程适用于 `Match`。桌面端继续单人冒险时，`GameSession::restoreAdventure()` 先通过 [SaveManager](run/logic/core/model/SaveManager.h) 读取 JSON 存档，再调用 `RunState::prepareLoadedRoom()` 恢复房间。联机时不写入或删除单人存档。
 
 ## 1. 通用约定
 
@@ -20,7 +22,7 @@
 | 表现 | B-R | 同一处读取 pollEvents() 并分发给动画、音效和日志。需要跨帧的数据先复制 |
 | 收尾 | B-I、B-R | 停止输入，播放剩余事件或明确跳过。解除回调、监听和服务引用 |
 | 结算 | R-L | 调用 finishBattle()，按返回值和新页面处理 |
-| 领奖 | R-I、R-R、R-L | 每人从 prizes() 选一项，claimed(id) 为 true 后禁用重复领取 |
+| 领奖 | R-I、R-R、R-L | 按角色调用 prizesFor(id)，跳过值为 0 的空位。提交时保留原下标，claimed(id) 为 true 后禁用重复领取 |
 | 整局结束 | G-L、R-L | 根据 RunEnded 处理档案和跨局统计，Result 页面展示最终结果 |
 
 ## 3. 正常流程
@@ -50,7 +52,7 @@ flowchart TD
 下面的函数由宿主在逻辑线程调用。两个布尔参数由宿主维护，分别表示收尾已完成或已跳过，以及交互和渲染均已解除引用。每次进入新房间要重置标记，并撤销旧房间的延迟回调。
 
 ```cpp
-#include "run/logic/match.hpp"
+#include "src/match.hpp"
 
 void leaveRoom(spire::Match &match, bool playbackDone, bool detached)
 {

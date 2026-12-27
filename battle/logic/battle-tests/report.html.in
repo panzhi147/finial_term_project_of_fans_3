@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>战斗逻辑 · 对外接口测试报告</title>
+<style>
+:root{--ink:#162c34;--dim:#51676c;--line:#d7e2df;--accent:#006e63;--tint:#e1f5ef;--mono:Consolas,"SFMono-Regular",monospace}
+*{box-sizing:border-box}body{margin:0;background:#f2f6f5;color:var(--ink);font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer;background:white}button:hover{background:#f4faf9}
+button:focus-visible,input:focus,select:focus{outline:3px solid #0c958b;outline-offset:2px}
+.PASS{--tone:#00705d;--pale:#e3f5ed}.FAIL{--tone:#ae3822;--pale:#fff0ea}
+.SKIP{--tone:#855e06;--pale:#fff5d7}.ERROR{--tone:#7736a2;--pale:#f3ebff}
+main{max-width:1420px;margin:auto;padding:28px 4vw 18px}
+header,.row,.space,nav,.filter{display:flex;align-items:center;gap:12px}
+header,.space{justify-content:space-between}h1,h2,p{margin:0}
+h1{font-size:clamp(22px,2vw,30px);letter-spacing:.02em;line-height:1.4}
+.logo{display:grid;place-items:center;background:#103f42;color:#89e3c7;width:46px;height:46px;border-radius:13px;flex:none}
+.meta,.small,footer{color:var(--dim);font-size:13px}.meta{text-align:right;word-break:break-all}
+code,.id,.time{font:13px/1.45 var(--mono);overflow-wrap:anywhere}
+nav{margin:22px 0 16px;--tone:var(--ink)}
+nav button{flex:1;display:flex;align-items:center;justify-content:space-between;gap:5px;color:var(--tone);border:1px solid var(--line);border-radius:12px;padding:13px 18px;font-size:15px;font-weight:600}
+nav button[aria-pressed=true]{border-color:var(--tone);box-shadow:inset 0 0 0 1px var(--tone);background:var(--pale,#163f43)}
+nav button:first-child[aria-pressed=true]{color:white}nav b{font:600 27px/1.2 var(--mono)}
+.panel{background:white;border:1px solid var(--line);border-radius:14px;overflow:hidden;display:grid;grid-template-columns:minmax(320px,35%) 1fr;min-height:510px;height:calc(100vh - 253px)}
+aside{display:flex;flex-direction:column;border-right:1px solid var(--line);min-height:0}
+.filter{gap:7px;margin:16px 16px 12px}select,input{min-width:0;padding:7px 10px;border-radius:7px;background:#fafcfc;border:1px solid #cddcda;font-size:14px}
+input{width:100%;flex:1}select{width:44%;max-width:158px}.caption{padding:0 18px 10px}
+.link{color:var(--accent);border:0;padding:0;font-size:13px;font-weight:600}
+#list,article{overflow:auto;scrollbar-color:#bfcecb transparent;scrollbar-width:thin}
+#list{border-top:1px solid var(--line);flex:1}
+.item{display:block;text-align:left;width:100%;border:none;border-bottom:1px solid #e7eeec;padding:13px 18px;font-size:14px;line-height:1.5}
+.item[aria-current=true]{box-shadow:inset 4px 0 var(--accent);background:#e9f6f2}
+.item .space{margin-bottom:5px}.id{font-weight:700;color:#3b5459;letter-spacing:.04em}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:1.7;font-weight:600;padding:1px 9px;color:var(--tone);background:var(--pale);border-radius:6px}
+.badge:before{content:"";height:6px;width:6px;background:currentColor;border-radius:50%}
+article{min-width:0;padding:25px 28px;overflow-wrap:anywhere}
+h2{font-size:clamp(19px,1.5vw,24px);margin:10px 0 8px;line-height:1.45}
+.api{display:flex;flex-wrap:wrap;gap:5px}.api code{border-radius:4px;background:#eff4f4;color:#24585c;padding:2px 6px}
+.note{margin:18px 0;padding:14px 17px;background:var(--pale);border-radius:9px;line-height:1.7;font-size:14px}
+.note strong{display:block;color:var(--tone);font-size:16px;margin-bottom:4px}
+h3{font-size:15px;margin:0}table{border-collapse:collapse;width:100%;margin:8px 0 20px;table-layout:fixed;font-size:14px}
+td,th{text-align:left;padding:9px 10px;vertical-align:top;overflow-wrap:anywhere;border-bottom:1px solid #e1eae8}
+th{font-size:13px;color:var(--dim);font-weight:500;background:#f4f7f7}th:first-child{width:42%}
+td code{font-size:12px;display:block;color:var(--dim);margin-top:3px}
+td:nth-child(3){color:#006950}tr.bad td{background:#fff5f1}tr.bad td:nth-child(3){color:#ac311c;font-weight:700}
+pre{white-space:pre-wrap;word-break:break-all;background:#18373e;color:#ebfffa;border-radius:8px;padding:12px 14px;margin:7px 0;font:13px/1.6 var(--mono)}
+.empty{padding:28px 16px;color:var(--dim);text-align:center}footer{padding:12px 0}#back{display:none}
+@media(max-width:940px){main{padding:16px}article{padding:20px}nav button{padding:12px}nav{gap:7px}.panel{grid-template-columns:305px 1fr}}
+@media(max-width:740px){
+header{align-items:flex-start;flex-direction:column;gap:8px}.meta{text-align:left}.meta br{display:none}.meta span{margin-right:8px}
+nav{margin:14px 0;gap:4px}nav button{display:block;font-size:12px;padding:8px 1px}nav b{display:block;font-size:21px}
+.panel{display:block;height:auto;min-height:0}aside{height:355px;border:none;border-bottom:1px solid var(--line)}article{padding:17px}
+#back{display:inline}td,th{padding:7px 5px;font-size:13px}.logo{width:37px;height:37px}main{padding:12px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="row"><div class="logo" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M16 3 5 7v8c0 6 4 10 11 14 7-4 11-8 11-14V7Z"/><path d="m10 15 4 4 8-8"/></svg></div>
+<div><h1>战斗逻辑接口测试</h1><p class="small" id="subtitle"></p></div></div>
+<div class="meta" id="meta"></div>
+</header>
+<nav id="stats" aria-label="按测试结果筛选"></nav>
+<div class="panel">
+<aside id="browse">
+<div class="filter">
+<input type="search" placeholder="搜索编号或关键词" id="search" aria-label="搜索用例">
+<select id="api" aria-label="筛选接口"><option value="">全部接口</option></select>
+</div>
+<div class="space small caption"><span id="count" aria-live="polite"></span><button class="link" id="reset">重置筛选</button></div>
+<div id="list" aria-label="用例列表"></div>
+</aside>
+<article id="detail" aria-live="polite"></article>
+</div>
+<footer>用例在首次不符时停止，后续步骤尚未执行。未验证的场景不计入通过。位置指向测试代码。修改工程后请重新运行测试。</footer>
+<noscript>请在浏览器启用 JavaScript 后查看报告。</noscript>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const data = JSON.parse($('data').textContent);
+const esc = x => String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const labels = {ALL:'全部', PASS:'通过', FAIL:'不符合', SKIP:'未验证', ERROR:'运行异常'};
+const rank = ['ERROR','FAIL','SKIP','PASS'];
+const tests = [...data.cases].sort((a,b) => rank.indexOf(a.status)-rank.indexOf(b.status));
+let mode='ALL';
+$('subtitle').textContent='BattleService  /  '+ (data.prefix?'局部复测 · '+data.prefix:'全量检查')+'  /  种子 '+data.seed;
+$('meta').innerHTML='<span>'+esc(data.root)+'</span><br>'+esc(data.time.slice(0,19).replace('T',' '))+'  ·  构建 '+esc(data.build.slice(0,8));
+for (const api of [...new Set(tests.flatMap(c=>c.api))].sort()) $('api').add(new Option(api+'()',api));
+function badge(c) {
+  return '<span class="badge '+c.status+'">'+labels[c.status]+'</span>';
+}
+for (const [key,label] of Object.entries(labels)) {
+  const b=document.createElement('button');
+  b.className=key;
+  b.innerHTML=label+'<b>'+(key==='ALL'?tests.length:data.counts[key])+'</b>';
+  b.onclick=()=>{mode=key; render()};
+  $('stats').append(b);
+}
+function show(c,clicked) {
+  for (const b of $('list').children) b.setAttribute('aria-current',String(b.dataset.id===c.id));
+  const bad=c.checks.find(q=>q.actual!==q.expected);
+  const heading=bad ? esc(bad.field)+'　预期 '+esc(bad.expected)+'，实际 '+esc(bad.actual)
+    : c.status==='PASS'?'全部 '+c.checks.length+' 个检查点通过':esc(c.reason);
+  const rows=c.checks.map(q=>'<tr class="'+(q.expected!==q.actual?'bad':'')+'"><td>'+esc(q.field)+'<code>'+esc(q.location)+'</code></td><td>'+esc(q.expected)+'</td><td>'+esc(q.actual)+'</td></tr>').join('');
+  const psquote = s=>"'"+s.replaceAll("'","''")+"'";
+  const command='python '+psquote(data.runner)+' --root '+psquote(data.root)+' --case '+c.id+' --seed '+data.seed+' --open';
+  $('detail').innerHTML='<div class="space"><div class="row">'+badge(c)+'<span class="id">'+esc(c.id)+'</span></div><button class="link" id="back">返回列表 ↑</button><span class="small time">'+c.ms+' ms</span></div>'
+    +'<h2>'+esc(c.title)+'</h2><div class="api">'+c.api.map(x=>'<code>'+esc(x)+'()</code>').join('')+'</div>'
+    +'<div class="note '+c.status+'"><strong>'+heading+'</strong>'+esc(c.hint)+'</div>'
+    +(rows?'<div class="space"><h3>检查记录</h3><span class="small">已执行 '+c.checks.length+' 步</span></div><table><thead><tr><th>检查项与位置</th><th>预期值</th><th>实际值</th></tr></thead><tbody>'+rows+'</tbody></table>':'')
+    +'<div class="space"><h3>在 PowerShell 复测</h3><button class="link" id="copy">复制命令</button></div><pre id="command">'+esc(command)+'</pre>';
+  $('detail').scrollTop=0;
+  $('back').onclick=()=>$('browse').scrollIntoView();
+  $('copy').onclick=async e=>{
+    const btn=e.currentTarget;
+    try {await navigator.clipboard.writeText(command);btn.textContent='已复制'}
+    catch {const range=document.createRange(); range.selectNodeContents($('command')); const s=getSelection();s.removeAllRanges();s.addRange(range);btn.textContent='请按 Ctrl+C'}
+  };
+  if(clicked && matchMedia('(max-width:740px)').matches) $('detail').scrollIntoView();
+}
+function render() {
+  for (const b of $('stats').children) b.setAttribute('aria-pressed',String(mode===b.className));
+  const query=$('search').value.trim().toLowerCase();
+  const matches=tests.filter(c=>(mode==='ALL'||c.status===mode) && (!$('api').value||c.api.includes($('api').value)) &&
+    [c.id,c.title,c.api.join(' '),c.reason,c.hint].join(' ').toLowerCase().includes(query));
+  $('count').textContent='显示 '+matches.length+' 项 · 异常与不符优先';
+  $('list').replaceChildren();
+  for(const c of matches){
+    const b=document.createElement('button');
+    b.className='item';b.dataset.id=c.id;
+    b.innerHTML='<span class="space"><span class="id">'+esc(c.id)+'</span>'+badge(c)+'</span>'+esc(c.title);
+    b.onclick=()=>show(c,true);
+    $('list').append(b);
+  }
+  $('list').scrollTop=0;
+  if(matches.length) show(matches[0],false);
+  else $('detail').innerHTML='<p class="empty">没有符合条件的用例，请调整筛选条件。</p>';
+}
+$('reset').onclick=()=>{mode='ALL';$('search').value='';$('api').value='';render()};
+$('search').oninput=render;
+$('api').onchange=render;
+render();
+</script>
+</body>
+</html>

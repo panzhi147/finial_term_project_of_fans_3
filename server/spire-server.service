@@ -1,0 +1,17 @@
+[Unit]
+Description=MySpire Cloud Multiplayer Relay Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/myspire/server
+ExecStart=/usr/bin/python3 -u /opt/myspire/server/spire_cloud_server.py --host 0.0.0.0 --port 27555 --health-port 27557 --max-rooms 200 --idle-timeout 180 --log-level INFO
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
