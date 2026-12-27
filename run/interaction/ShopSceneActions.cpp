@@ -1,3 +1,4 @@
+#include "run/interaction/RoomJournal.h"
 #include "run/interaction/RoomActions.h"
 #include "run/rendering/scenes/ShopScene.h"
 #include "core/model/ContentDatabase.h"
@@ -20,10 +21,14 @@ void ShopScene::buyCard(RunState& run, ShopInventory& shop, int i) {
         cmd.slotIndex = i;
         SceneNavigator::instance().submitGameCommand(cmd);
     } else if (ShopModel::buyCard(run, shop, i)) {
+        const auto& item = shop.cards[i];
+        rooms::recordResult(run, "【商店】玩家1 购买卡牌：" + item.card.displayName() +
+                            "（" + std::to_string(item.price) + " 金币）");
         msgLabel_->setString("购买成功！卡牌已加入牌组。");
         SceneNavigator::instance().saveRun();
         rebuildShelf();
     } else {
+        journal::write("【操作失败】商店：金币不足");
         msgLabel_->setString("金币不足！");
     }
 }
@@ -36,10 +41,14 @@ void ShopScene::buyRelic(RunState& run, ShopInventory& shop, int i, const RelicD
         cmd.slotIndex = i;
         SceneNavigator::instance().submitGameCommand(cmd);
     } else if (ShopModel::buyRelic(run, shop, i)) {
+        const auto& item = shop.relics[i];
+        rooms::recordResult(run, "【商店】玩家1 购买遗物：" + rooms::relicName(item.relicId) +
+                            "（" + std::to_string(item.price) + " 金币）");
         msgLabel_->setString(std::string("购得遗物：") + (rdef ? rdef->name : ""));
         SceneNavigator::instance().saveRun();
         rebuildShelf();
     } else {
+        journal::write("【操作失败】商店：金币不足");
         msgLabel_->setString("金币不足！");
     }
 }
@@ -52,10 +61,14 @@ void ShopScene::buyPotion(RunState& run, ShopInventory& shop, int i, const Potio
         cmd.slotIndex = i;
         SceneNavigator::instance().submitGameCommand(cmd);
     } else if (ShopModel::buyPotion(run, shop, i)) {
+        const auto& item = shop.potions[i];
+        rooms::recordResult(run, "【商店】玩家1 购买药水：" + rooms::potionName(item.potionId) +
+                            "（" + std::to_string(item.price) + " 金币）");
         msgLabel_->setString(std::string("购得药水：") + (pdef ? pdef->name : ""));
         SceneNavigator::instance().saveRun();
         rebuildShelf();
     } else {
+        journal::write("【操作失败】商店：金币不足或药水栏已满");
         msgLabel_->setString("金币不足或药水栏已满！");
     }
 }
@@ -63,6 +76,7 @@ void ShopScene::buyPotion(RunState& run, ShopInventory& shop, int i, const Potio
 void ShopScene::removeCard(RunState& run, ShopInventory& shop, int remCost) {
     if (shop.removalUsedThisShop) return;
     if (run.localPlayer().gold < remCost) {
+        journal::write("【操作失败】商店：金币不足以删除卡牌");
         msgLabel_->setString("金币不足以删除卡牌！");
         return;
     }
@@ -71,6 +85,8 @@ void ShopScene::removeCard(RunState& run, ShopInventory& shop, int remCost) {
         run.localDeck(),
         DeckViewerMode::PickToRemove,
         [this, &run, &shop](CardInstanceId uid) {
+            const auto* card = run.findPlayerDeckCard(run.localPlayerId(), uid);
+            const auto name = card ? card->displayName() : std::to_string(uid.value());
             if (run.isMultiplayer()) {
                 GameCommand cmd;
                 cmd.type = CoopCommandType::ShopAction;
@@ -78,9 +94,12 @@ void ShopScene::removeCard(RunState& run, ShopInventory& shop, int remCost) {
                 cmd.cardUid = uid;
                 SceneNavigator::instance().submitGameCommand(cmd);
             } else if (ShopModel::removeCard(run, shop, uid)) {
+                rooms::recordResult(run, "【商店】玩家1 移除卡牌：" + name);
                 msgLabel_->setString("已永久移除选定卡牌！");
                 SceneNavigator::instance().saveRun();
                 rebuildShelf();
+            } else {
+                journal::write("【操作失败】移除卡牌：" + name);
             }
         });
     ov->setName("modal_overlay");

@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "battle_interaction_internal.hpp"
 
 #include <algorithm>
@@ -8,6 +9,23 @@
 
 namespace spire::battle::ui {
 
+std::string BattleInteractionLayer::Impl::itemName(EntityId actor, ActionKind kind, std::uint32_t uid) const {
+    for (const auto& a : service_->view().party) {
+        if (a.id != actor) continue;
+        if (kind == ActionKind::PlayCard) {
+            for (const auto& card : a.hand)
+                if (card.uid == uid)
+                    return (feedback_ ? feedback_->displayText(card.nameKey) : card.nameKey) +
+                           (card.upgraded ? "+" : "");
+        } else {
+            for (const auto& potion : a.potions)
+                if (potion.slot == uid)
+                    return feedback_ ? feedback_->displayText(potion.nameKey) : potion.nameKey;
+        }
+    }
+    return "#" + std::to_string(uid);
+}
+
 void BattleInteractionLayer::Impl::onCardPressed(EntityId actor,
                                                  std::uint32_t cardUid) {
     if (service_ == nullptr) return;
@@ -15,7 +33,7 @@ void BattleInteractionLayer::Impl::onCardPressed(EntityId actor,
     dragKind_ = ActionKind::PlayCard;
     const IntentResult r = canPickCard(actor, cardUid);
     if (!r.accepted) {
-        handleReject(r.reason, dragKind_);
+        handleReject(r.reason, dragKind_, itemName(actor, dragKind_, cardUid));
         return;
     }
 
@@ -37,7 +55,7 @@ void BattleInteractionLayer::Impl::onPotionPressed(EntityId actor,
     dragKind_ = ActionKind::UsePotion;
     const IntentResult r = canPickPotion(actor, slot);
     if (!r.accepted) {
-        handleReject(r.reason, dragKind_);
+        handleReject(r.reason, dragKind_, itemName(actor, dragKind_, slot));
         return;
     }
 
@@ -76,6 +94,19 @@ void BattleInteractionLayer::Impl::onDeckToggleClicked() {
     if (version == generation_ && events_) events_->onDeckToggled(true);
 }
 
+std::string BattleInteractionLayer::Impl::choiceNames() const {
+    std::string names;
+    for (auto id : choicePicks_) {
+        for (const auto& option : choicePrompt_.options) {
+            if (option.id != id) continue;
+            if (!names.empty()) names += "、";
+            names += feedback_ ? feedback_->displayText(option.labelKey) : option.labelKey;
+            break;
+        }
+    }
+    return names;
+}
+
 void BattleInteractionLayer::Impl::onChoiceConfirm() {
     if (service_ == nullptr || !choiceOpen_) return;
 
@@ -85,12 +116,14 @@ void BattleInteractionLayer::Impl::onChoiceConfirm() {
         return;
     }
 
+    journal::write(choicePicks_.empty() ? "跳过卡牌选择；" : "确认卡牌选择：" + choiceNames() + "；");
     commitChoice(choicePrompt_.requestId, choicePrompt_.actor, choicePicks_);
 }
 
 void BattleInteractionLayer::Impl::onChoiceCancel() {
     if (service_ == nullptr || !choiceOpen_) return;
     if (choicePrompt_.minPick == 0) {
+        journal::write("跳过卡牌选择；");
         commitChoice(choicePrompt_.requestId, choicePrompt_.actor, {});
     } else {
         handleReject(RejectReason::ChoiceMismatch);
@@ -115,6 +148,7 @@ void BattleInteractionLayer::Impl::onChoiceOptionClicked(EntityId optionId) {
     } else {
         return;
     }
+    journal::write(choicePicks_.empty() ? "清空卡牌选择；" : "选择卡牌：" + choiceNames() + "；");
     const auto snapshot = choicePicks_;
     if (feedback_) feedback_->setChoiceSelection(snapshot);
 }
@@ -134,6 +168,9 @@ void BattleInteractionLayer::Impl::onPauseClicked() {
 
 void BattleInteractionLayer::Impl::beginDrag(const ActionOption& option) {
     dragKind_ = option.kind;
+    selectedName_ = itemName(option.actor, option.kind, option.itemUid);
+    previewedTarget_ = kNoEntity;
+    journal::write((option.kind == ActionKind::PlayCard ? "【选中卡牌】" : "【选中药水】") + selectedName_);
     dragActor_ = option.actor;
     dragItemUid_ = option.itemUid;
     dragNeedsTarget_ = option.needsTarget;
@@ -161,6 +198,10 @@ void BattleInteractionLayer::Impl::updateDrag(
             const EntityId actor =
                 dragActor_ != kNoEntity ? dragActor_ : selectedActor_;
             preview = service_->previewCard(actor, dragItemUid_, hoverTarget);
+            if (preview && feedback_ && previewedTarget_ != hoverTarget) {
+                previewedTarget_ = hoverTarget;
+                journal::view("预览卡牌：" + selectedName_ + " → " + feedback_->entityName(hoverTarget));
+            }
         }
     }
 
@@ -181,8 +222,10 @@ void BattleInteractionLayer::Impl::finishDrag(EntityId target) {
                              dragNeedsTarget_ ? target : kNoEntity});
 }
 
-void BattleInteractionLayer::Impl::cancelDrag() {
+void BattleInteractionLayer::Impl::cancelDrag(bool cancelled) {
     if (!hasActiveDrag()) return;
+    if (cancelled) journal::write("【取消选中】" + selectedName_);
+    selectedName_.clear();
     dragItemUid_ = 0;
     dragKind_ = ActionKind::EndTurn;
     dragActor_ = kNoEntity;
@@ -241,6 +284,7 @@ void BattleInteractionLayer::Impl::showPendingChoice() {
     closeChoice();
     if (!prompt || version != generation_) return;
     choicePrompt_ = *prompt;
+    journal::view("卡牌选择：" + prompt->promptKey);
     choicePicks_.clear();
     choiceOpen_ = true;
     inputState_ = InputState::Choosing;
@@ -258,7 +302,10 @@ void BattleInteractionLayer::Impl::commitChoice(
     IntentResult result{false, RejectReason::ChoiceMismatch};
     if (prompt && prompt->requestId == requestId && prompt->actor == actor &&
         samePrompt(*prompt, choicePrompt_) && validPicks(*prompt, picks)) {
+        const auto names = picks.empty() ? std::string("跳过") : choiceNames();
         result = service_->submitChoice(requestId, actor, picks);
+        if (result.accepted && version == generation_ && (!session_ || !session_->networked()))
+            journal::write("【提交卡牌选择】玩家" + std::to_string(actor) + " " + prompt->promptKey + "：" + names);
     }
     if (!result.accepted) handleReject(result.reason);
     if (version != generation_) return;

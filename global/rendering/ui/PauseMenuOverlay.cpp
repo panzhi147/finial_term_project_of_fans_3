@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "global/rendering/ui/PauseMenuOverlay.h"
 #include "core/model/DeveloperApi.h"
 #include "core/model/Types.h"
@@ -106,7 +107,7 @@ bool PauseMenuOverlay::init(bool inRunMode, std::function<void()> onClosed) {
         rowY -= 58.0f;
 
         const bool isCoop = SceneNavigator::instance().run().isMultiplayer();
-        auto* saveQuitBtn = UiTheme::makeButton(isCoop ? "断开联机并返回主菜单" : "保存并暂离 (返回主菜单)", Size(360.0f, 46.0f), []() { saveAndExit(); }, false, 18.5f);
+        auto* saveQuitBtn = UiTheme::makeButton(isCoop ? "断开联机并返回主菜单" : "保存并暂离 (返回主菜单)", Size(360.0f, 46.0f), [this]() { logClose(); saveAndExit(); }, false, 18.5f);
         saveQuitBtn->setPosition(Vec2(theme::kDesignW * 0.5f, rowY));
         addChild(saveQuitBtn, 3);
         rowY -= 56.0f;
@@ -132,6 +133,7 @@ bool PauseMenuOverlay::init(bool inRunMode, std::function<void()> onClosed) {
 #endif
         std::string summary;
         const bool ok = SceneNavigator::instance().reloadContent(summary);
+        journal::write((ok ? "【设置】" : "【操作失败】") + summary);
         if (auto* old = getChildByName("dev_reload_msg")) old->removeFromParent();
         auto* msg = UiTheme::makeLabel(summary, 15.0f, ok ? theme::kGreenText : theme::kRedText);
         msg->setDimensions(560.0f, 24.0f);
@@ -177,6 +179,7 @@ void PauseMenuOverlay::refreshToggles() {
 }
 
 void PauseMenuOverlay::closeSelf() {
+    logClose();
     auto cb = std::move(onClosed_);
     removeFromParent();
     if (cb) cb();

@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "run/interaction/RoomActions.h"
 #include "run/rendering/ui/DeckViewerOverlay.h"
 #include <algorithm>
@@ -34,7 +35,12 @@ bool selectNode(SceneNavigator& nav, MapNodeId id) {
         cmd.mapNodeId = mine != votes.end() && mine->second == id ? MapNodeId::invalid() : id;
         return nav.submitGameCommand(cmd);
     }
-    if (!run.enterMapNode(id)) return false;
+    if (!run.enterMapNode(id)) {
+        journal::write("【操作失败】进入节点 #" + std::to_string(id.value()));
+        return false;
+    }
+    journal::write("【地图】选择节点：第" + std::to_string(run.currentFloor()) + "层 " +
+                   roomTypeNameCn(run.currentRoomType()) + " (#" + std::to_string(id.value()) + ")");
     nav.enterCurrentRoom();
     return true;
 }
@@ -48,6 +54,7 @@ void leave(SceneNavigator& nav) {
         nav.submitGameCommand(cmd);
         return;
     }
+    journal::write("【继续前进】玩家1");
     run.completeNonCombatRoomAndOpenMap();
     nav.gotoMap();
 }
@@ -81,6 +88,7 @@ void voteEvent(cocos2d::Node* parent, const EventChoiceDef& choice, bool blessin
         SceneNavigator::instance().submitGameCommand(cmd);
     };
     auto pick = [&](const char* title, DeckViewerMode mode) {
+        journal::write((blessing ? "【涅奥】选择祝福：" : "【事件】选择选项：") + choice.label);
         auto& run = SceneNavigator::instance().run();
         parent->addChild(DeckViewerOverlay::create(title, run.localDeck(), mode, submit), 35);
     };

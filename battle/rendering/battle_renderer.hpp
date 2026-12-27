@@ -25,6 +25,11 @@ class BattleRenderer final : public battle::ui::IBattleLayoutQuery,
     void present(const battle::BattleView &snapshot);
     void setAppearance(Appearance look);
     const Board &layout() const { return board; }
+    std::string displayText(const std::string &key) const override { return style.tr(key, key); }
+    std::string entityName(Id id) const override {
+        const auto it = style.names.find(id);
+        return it == style.names.end() ? std::to_string(id) : it->second;
+    }
     Node *canvas() const { return root; }
 
     Id hitEntity(const Vec2 &) const override;

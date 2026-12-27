@@ -101,8 +101,9 @@ add_custom_target(stage_assets
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Resources" "${out}/Resources"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${tables}" "${out}/Resources/data"
   VERBATIM)
-add_executable(SpireCampaign WIN32 application/win32/main.cpp application/AppDelegate.cpp)
-target_link_libraries(SpireCampaign PRIVATE campaign_ui)
+file(GLOB cli_sources CONFIGURE_DEPENDS application/cli/*.cpp)
+add_executable(SpireCampaign WIN32 application/win32/main.cpp application/AppDelegate.cpp ${cli_sources})
+target_link_libraries(SpireCampaign PRIVATE campaign_ui shell32)
 add_dependencies(SpireCampaign stage_assets)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT SpireCampaign)
 set_target_properties(SpireCampaign PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "${out}")

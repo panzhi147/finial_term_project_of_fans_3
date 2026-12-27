@@ -786,6 +786,7 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd, std::string
             const std::string& kind = cmd.choiceId;
             if (kind == "gold" && !run.hasClaimedReward(cmd.actorId, 0) && rw.gold > 0) {
                 p->gold += rw.gold;
+                run.stats().goldEarned += rw.gold;
                 run.markClaimedReward(cmd.actorId, 0);
                 return true;
             }

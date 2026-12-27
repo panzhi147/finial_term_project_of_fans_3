@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "battle/interaction/scenes/CombatScene.h"
 #include "battle/interaction/scenes/ServiceCombatScene.h"
 #include "global/rendering/ui/UiTheme.h"
@@ -17,6 +18,7 @@ const render::BattleRenderer* battlePresentation(cocos2d::Scene* scene) {
 
 bool CombatScene::init() {
     if (!Scene::init() || !run.battleService()) return false;
+    journal::view("查看战斗状态");
     layer = input::BattleInteractionLayer::create();
     if (!layer) return false;
     addChild(layer);
@@ -36,6 +38,11 @@ bool CombatScene::init() {
         noticeSeq = nav.coopNoticeSeq();
         version = run.stateVersion();
     }
+    // Network envelopes already include the authoritative visual event batch.
+    if (!run.isMultiplayer()) {
+        previousEnemies = run.battleService()->view().enemies;
+        playback->onBatch = [this](const auto& batch) { recordBattleEvents(batch); };
+    }
     playback->tick(*run.battleService(), 0);
     layer->bind(run.battleService(), renderer.get(), renderer.get(), this, this,
                 nullptr, nullptr, nullptr, nullptr, this);
@@ -51,6 +58,7 @@ bool CombatScene::init() {
         if (!route || paused()) return;
         auto* back = route->getChildByName("MapCloseButton");
         if (back && back->getBoundingBox().containsPoint({e->getCursorX(), e->getCursorY()})) {
+            journal::view("关闭地图");
             route->removeFromParent();
             route = nullptr;
         }
@@ -63,6 +71,89 @@ bool CombatScene::init() {
     getEventDispatcher()->addEventListenerWithSceneGraphPriority(keys, this);
     scheduleUpdate();
     return true;
+}
+
+void CombatScene::recordBattleEvents(const std::vector<battle::BattleEvent>& events) {
+    using E = battle::BattleEventType;
+    using std::to_string;
+    const auto& service = *run.battleService();
+    const auto& view = service.view();
+    auto name = [&](battle::EntityId id) -> std::string {
+        if (!id) return "系统";
+        for (const auto& a : view.party)
+            if (a.id == id) return "玩家" + to_string(id);
+        for (const auto& e : view.enemies)
+            if (e.id == id) return run.catalog().enemy(e.defId).name;
+        return renderer->entityName(id);
+    };
+    bool snapshot = false;
+    for (const auto& event : events) {
+        const auto source = name(event.source);
+        const auto target = name(event.target);
+        const auto amount = to_string(event.amount);
+        const auto payload = to_string(event.payload);
+        auto card = [&] { return renderer->displayText("card." + payload); };
+        std::string line;
+        switch (event.type) {
+        case E::BattleStarted:
+            line = "【战斗开始】第" + to_string(view.round) + "回合；我方：";
+            for (const auto& a : view.party)
+                line += name(a.id) + " " + characterNameCn(run.localPlayer().characterClass) + " " +
+                        to_string(a.hp) + "/" + to_string(a.maxHp);
+            line += "；敌人：";
+            for (const auto& e : view.enemies)
+                line += name(e.id) + " " + to_string(e.hp) + "/" + to_string(e.maxHp) + " ";
+            snapshot = true;
+            break;
+        case E::CardPlayed:
+            line = "【打出卡牌】" + source + " " + card();
+            if (event.target) line += " → " + target;
+            break;
+        case E::CardDrawn: line = "【抽牌】" + target + " 抽到【" + card() + "】"; break;
+        case E::CardDiscarded: line = "【弃牌】" + target + " 弃掉【" + card() + "】"; break;
+        case E::CardExhausted: line = "【消耗】" + target + " 消耗【" + card() + "】"; break;
+        case E::DeckShuffled: line = "【洗牌】" + target + " 重洗 " + amount + " 张"; break;
+        case E::PotionUsed: line = "【使用药水】" + source + " " + renderer->displayText("potion." + payload); break;
+        case E::Damage:
+            line = "【伤害】" + source + " 对 " + target + " 造成 " + amount +
+                   " 点伤害（格挡 " + to_string(event.blocked) + "）";
+            break;
+        case E::Heal: line = "【治疗】" + target + " 回复 " + amount + " 点生命"; break;
+        case E::BlockGain: line = "【格挡】" + target + " 获得 " + amount + " 点格挡"; break;
+        case E::BlockCleared: line = "【格挡】" + target + " 清除 " + amount + " 点格挡"; break;
+        case E::StatusApplied:
+            line = "【状态】" + target + " " + powerNameCn(static_cast<PowerId>(event.payload - 1)) +
+                   (event.amount > 0 ? " +" : " ") + amount;
+            break;
+        case E::Death: line = "【死亡】" + target + " 倒地"; break;
+        case E::EnemyActed:
+            line = "【敌人行动】" + source + " 使用招式 #" + payload;
+            // The stable view already contains the next intent.
+            for (const auto& e : previousEnemies) {
+                if (e.id != event.source || e.intentMove != event.payload) continue;
+                if (!e.intentName.empty()) line = "【敌人行动】" + source + " 使用 " + e.intentName;
+                for (auto id : e.intentTargets) line += " → " + name(id);
+            }
+            break;
+        case E::RoundStarted:
+            line = "【回合开始】第" + amount + "回合";
+            snapshot = true;
+            break;
+        case E::PlayerTurnEnded: line = "【回合结束】玩家阶段结束"; break;
+        case E::BattleEnded: {
+            const auto& stats = service.outcome().stats;
+            line = std::string("【战斗结束】") + (event.amount ? "胜利" : "失败") + "；回合数 " +
+                   to_string(view.round) + "；玩家1：出牌 " + to_string(stats.cardsPlayed) +
+                   "、造成伤害 " + to_string(stats.damageDealt) + "、承受伤害 " +
+                   to_string(stats.damageTaken) + "；随机种子 " + to_string(run.rng().masterSeed());
+            snapshot = true;
+            break;
+        }
+        }
+        journal::write(line);
+    }
+    previousEnemies = view.enemies;
+    if (snapshot) journal::snapshot(run);
 }
 
 void CombatScene::update(float dt) {
@@ -122,12 +213,14 @@ void CombatScene::onReturnToMenuRequested() { nav.saveAndReturnToTitle(); }
 void CombatScene::onRestartRequested() {
     const auto seed = run.rng().masterSeed();
     const auto hero = run.localPlayer().characterClass;
+    if (!run.isMultiplayer()) journal::leave("重新开始");
     detach();
     nav.startNewRun(seed, hero);
 }
 
 void CombatScene::onRouteRequested() {
     if (route || paused()) return;
+    journal::view("查看地图全貌");
     route = render::RouteMap::create();
     route->setName("route_preview");
     addChild(route, 60);

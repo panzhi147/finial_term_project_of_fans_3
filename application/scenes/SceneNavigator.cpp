@@ -1,3 +1,7 @@
+#include "shared/EventLog.h"
+#include "run/logic/core/model/SaveManager.h"
+#include "core/model/GameEvents.h"
+#include "run/interaction/RoomJournal.h"
 #include "application/scenes/SceneNavigator.h"
 #include "battle/interaction/scenes/CombatScene.h"
 #include "run/rendering/scenes/EventScene.h"
@@ -18,6 +22,22 @@ namespace spire {
 
 SceneNavigator& SceneNavigator::instance() {
     static SceneNavigator nav;
+    // These notifications have no BattleEvent counterpart. Keep subscriptions
+    // shorter-lived than the navigator's event bus and independent of scene fades.
+    static auto relic = nav.run_.bus().subscribe<RelicTriggeredEvent>([](const auto& e) {
+        if (!nav.run_.isMultiplayer())
+            journal::write("【遗物触发】玩家" + std::to_string(e.playerId.value()) + " " + rooms::relicName(e.relicId));
+    });
+    static auto spawn = nav.run_.bus().subscribe<MonsterSpawnedEvent>([](const auto& e) {
+        if (nav.run_.isMultiplayer()) return;
+        const auto* combat = nav.run_.combat();
+        const auto* monster = combat ? combat->findMonster(e.monsterUid) : nullptr;
+        journal::write("【召唤】" + (monster ? monster->name() : std::to_string(e.monsterUid.value())));
+    });
+    static auto revive = nav.run_.bus().subscribe<PlayerRevivedEvent>([](const auto& e) {
+        if (!nav.run_.isMultiplayer())
+            journal::write("【复活】玩家" + std::to_string(e.playerId.value()) + " 生命 " + std::to_string(e.revivedHp));
+    });
     return nav;
 }
 
@@ -53,6 +73,9 @@ void SceneNavigator::startNewRun(std::uint64_t seed, CharacterClass heroClass) {
     stopCoopScheduler();
     coopDisconnectHandled_ = false;
     run_.startNewRun(seed, heroClass);
+    journal::begin(run_);
+    journal::write(std::string("【新局】开始新局：") + characterNameCn(heroClass) + "；种子：" + std::to_string(seed));
+    journal::snapshot(run_);
     saveRun();
     gotoNeow();
 }
@@ -61,7 +84,9 @@ void SceneNavigator::disconnectMultiplayer(bool returnToTitle) {
     stopCoopScheduler();
     onCoopStateUpdated_ = nullptr;
     combatEndTransitionDeferred_ = false;
+    const bool leaving = run_.isMultiplayer() && !coopDisconnectHandled_;
     endNetworkSession();
+    if (leaving) journal::leave("联机离开");
     if (returnToTitle) {
         gotoTitle();
     }
@@ -107,6 +132,7 @@ void SceneNavigator::pollMultiplayerCommands(float) {
             const std::string reason = netTransport_->disconnectReason().empty()
                                            ? "与房主的连接已断开"
                                            : netTransport_->disconnectReason();
+            journal::leave("连接断开：" + reason);
             showCoopDisconnectModal(reason);
         }
         return;
@@ -136,7 +162,11 @@ void SceneNavigator::pollMultiplayerCommands(float) {
 bool SceneNavigator::continueSavedRun() {
     setNetTransport(nullptr);
     stopCoopScheduler();
-    if (!restoreAdventure()) return false;
+    if (!restoreAdventure()) {
+        journal::write("【操作失败】继续游戏失败");
+        return false;
+    }
+    journal::begin(run_, true);
     enterCurrentRoom();
     return true;
 }
@@ -146,7 +176,10 @@ void SceneNavigator::saveAndReturnToTitle() {
         disconnectMultiplayer(true);
         return;
     }
-    saveRun();
+    if (isActiveRunPhase(run_.phase()) && SaveManager::saveToFile(run_, saveFilePath()))
+        journal::leave("保存并暂离");
+    else
+        journal::write("【操作失败】保存进度失败");
     gotoTitle();
 }
 
@@ -159,6 +192,8 @@ void SceneNavigator::abandonRun() {
     }
     clearSavedRun();
     run_.setPhase(RunPhase::Defeat);
+    journal::snapshot(run_);
+    journal::finish(run_, true);
     gotoGameOver(false);
 }
 
@@ -184,6 +219,7 @@ void SceneNavigator::toggleFullscreen() {
     }
     glview->setDesignResolutionSize(1280.0f, 720.0f, ResolutionPolicy::SHOW_ALL);
     director->setViewport();
+    if (director->getRunningScene()) journal::view("切换全屏");
     settings_.fullscreen = isFullscreen();
     saveSettings();
     director->getEventDispatcher()->dispatchCustomEvent(GLViewImpl::EVENT_WINDOW_RESIZED, nullptr);
@@ -193,10 +229,12 @@ void SceneNavigator::toggleFullscreen() {
 void SceneNavigator::togglePauseMenu(Scene* scene) {
     if (!scene) return;
     if (auto* existing = scene->getChildByName("pause_overlay")) {
+        if (auto* menu = dynamic_cast<PauseMenuOverlay*>(existing)) menu->logClose();
         existing->removeFromParent();
         return;
     }
     const bool inRun = isActiveRunPhase(run_.phase()) && (dynamic_cast<TitleScene*>(scene) == nullptr);
+    journal::view(inRun ? "打开暂停菜单" : "打开设置");
     auto* ov = PauseMenuOverlay::create(inRun);
     scene->addChild(ov, 80);
 }
@@ -204,9 +242,11 @@ void SceneNavigator::togglePauseMenu(Scene* scene) {
 void SceneNavigator::openSettingsMenu(Scene* scene) {
     if (!scene) return;
     if (auto* existing = scene->getChildByName("pause_overlay")) {
+        if (auto* menu = dynamic_cast<PauseMenuOverlay*>(existing)) menu->logClose();
         existing->removeFromParent();
         return;
     }
+    journal::view("打开设置");
     auto* ov = PauseMenuOverlay::create(false);
     scene->addChild(ov, 80);
 }
@@ -268,6 +308,8 @@ void SceneNavigator::gotoNeow() {
 }
 
 void SceneNavigator::gotoMap() {
+    journal::view("查看地图");
+    if (!run_.isMultiplayer()) journal::snapshot(run_);
     roomInFlight_ = RunPhase::MapScreen;
     saveRun();
     onCoopStateUpdated_ = nullptr;
@@ -281,6 +323,16 @@ void SceneNavigator::enterCurrentRoom() {
         saveRun();
     }
     onCoopStateUpdated_ = nullptr;
+    if (!run_.isMultiplayer() && isActiveRunPhase(run_.phase()) && run_.phase() != RunPhase::MapScreen) {
+        if (run_.phase() != RunPhase::NeowBlessing && run_.phase() != RunPhase::PostCombatReward)
+            journal::write("【进入房间】第" + std::to_string(run_.currentFloor()) + "层 " +
+                           roomTypeNameCn(run_.currentRoomType()) + " (#" + std::to_string(run_.currentNodeId().value()) + ")");
+        journal::snapshot(run_);
+    }
+    if (!run_.isMultiplayer() && (run_.phase() == RunPhase::Victory || run_.phase() == RunPhase::Defeat)) {
+        journal::snapshot(run_);
+        journal::finish(run_);
+    }
     switch (run_.phase()) {
         case RunPhase::NeowBlessing:
             replaceWith(NeowScene::createScene());
@@ -291,18 +343,23 @@ void SceneNavigator::enterCurrentRoom() {
             replaceWith(CombatScene::createScene());
             break;
         case RunPhase::PostCombatReward:
+            journal::view("查看奖励");
             replaceWith(MapScene::createScene());
             break;
         case RunPhase::RestSite:
+            journal::view("查看休息状态");
             replaceWith(RestScene::createScene());
             break;
         case RunPhase::ShopScreen:
+            journal::view("查看商店");
             replaceWith(ShopScene::createScene());
             break;
         case RunPhase::TreasureRoom:
+            journal::view("查看宝箱");
             replaceWith(TreasureScene::createScene());
             break;
         case RunPhase::EventRoom:
+            journal::view("查看事件");
             replaceWith(EventScene::createScene());
             break;
         case RunPhase::Victory:

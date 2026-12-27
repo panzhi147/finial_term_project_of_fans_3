@@ -1,4 +1,5 @@
-#include "global/logic/GameSession.h"
+﻿#include "global/logic/GameSession.h"
+#include "shared/EventLog.h"
 #include "run/logic/core/multiplayer/CoopAuthority.h"
 #include "run/logic/core/multiplayer/RunStateSnapshot.h"
 
@@ -36,10 +37,15 @@ void GameSession::beginNetworkSession(std::uint64_t seed, const std::vector<Coop
     coopNoticeText_.clear();
 
     run_.startNewCoopRun(seed, members, mode, localId);
+    abandonRequest_ = 0;
+    networkAbandoned_ = false;
+    journal::begin(run_, false, netTransport_->roomCode());
+    journal::snapshot(run_);
     run_.setTransport(std::make_unique<SharedNetTransportAdapter>(netTransport_));
     if (mode == SessionMode::CoopHost) {
         run_.bumpStateVersion();
         const auto initSnap = CoopAuthority::captureSnapshot(run_, true, 0, localId, {});
+        journal::envelope(initSnap);
         netTransport_->broadcastStateSnapshot(initSnap);
     } else if (mode == SessionMode::CoopClient) {
         netTransport_->requestStateSync(0);
@@ -64,6 +70,7 @@ bool GameSession::processNetworkCommands() {
         for (PlayerId targetPid : syncReqs) {
             if (!targetPid.isValid()) continue;
             const auto fullSnap = CoopAuthority::captureSnapshot(run_, true, 0, PlayerId::invalid(), {});
+            journal::envelope(fullSnap);
             netTransport_->sendStateSnapshotTo(targetPid, fullSnap);
         }
 
@@ -78,10 +85,16 @@ bool GameSession::processNetworkCommands() {
                 rej.actorId = cmd.actorId;
                 rej.reason = res.rejectReason.empty() ? "当前无法执行该操作" : res.rejectReason;
                 rej.currentStateVersion = run_.stateVersion();
+                journal::command(cmd, "拒绝：" + rej.reason);
                 netTransport_->sendCommandRejection(rej);
                 continue;
             }
             anyApplied = true;
+            networkAbandoned_ = cmd.type == CoopCommandType::AbandonRun;
+            journal::command(cmd, "成功");
+            journal::envelope(res.snapshot);
+            if (run_.phase() == RunPhase::Victory || run_.phase() == RunPhase::Defeat)
+                journal::finish(run_, cmd.type == CoopCommandType::AbandonRun);
             netTransport_->broadcastStateSnapshot(res.snapshot);
             if (beforeCmdPhase == RunPhase::InCombat && !res.snapshot.visualEvents.empty()) {
                 queueEvents(res.snapshot.visualEvents);
@@ -91,16 +104,19 @@ bool GameSession::processNetworkCommands() {
         // Surface any rejections targeting the Host player
         const auto rejs = netTransport_->pollCommandRejections();
         for (const auto& rej : rejs) {
+            journal::write("【操作失败】" + rej.reason);
             pushLocalCoopNotice(rej.reason);
         }
     } else if (netTransport_->mode() == SessionMode::CoopClient) {
         const auto rejs = netTransport_->pollCommandRejections();
         for (const auto& rej : rejs) {
+            journal::write("【操作失败】" + rej.reason);
             pushLocalCoopNotice(rej.reason);
         }
 
         auto snaps = netTransport_->pollIncomingSnapshots();
         for (auto& env : snaps) {
+            journal::envelope(env);
             if (run_.stateVersion() > 0 && env.stateVersion <= run_.stateVersion()) {
                 continue;
             }
@@ -110,6 +126,12 @@ bool GameSession::processNetworkCommands() {
             }
             const RunPhase beforeSnapPhase = run_.phase();
             if (RunStateSnapshot::applySnapshot(run_, env)) {
+                if (run_.phase() == RunPhase::Defeat) {
+                    for (const auto* player : run_.partyPlayers())
+                        if (player->isAlive()) networkAbandoned_ = true;
+                }
+                if (run_.phase() == RunPhase::Victory || run_.phase() == RunPhase::Defeat)
+                    journal::finish(run_, abandonRequest_ && env.appliedReqId == abandonRequest_ && env.appliedActorId == run_.localPlayerId());
                 anyApplied = true;
                 if (beforeSnapPhase == RunPhase::InCombat && !env.visualEvents.empty()) {
                     queueEvents(env.visualEvents);

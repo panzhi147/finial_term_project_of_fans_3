@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "run/interaction/RoomActions.h"
 #include "run/rendering/scenes/RestScene.h"
 #include "application/scenes/SceneNavigator.h"
@@ -17,7 +18,10 @@ void RestScene::rest(int healAmt, bool isCoop) {
         cmd.type = CoopCommandType::RestHeal;
         SceneNavigator::instance().submitGameCommand(cmd);
     } else {
-        SceneNavigator::instance().run().applyRestHeal();
+        auto& run = SceneNavigator::instance().run();
+        const int hp = run.player().hp();
+        run.applyRestHeal();
+        journal::write("【休息】玩家1 休息回复 " + std::to_string(run.player().hp() - hp) + " 点生命");
         markDoneUi("你安稳地休息了一会儿，回复了 " + std::to_string(healAmt) + " 点生命！");
     }
 }
@@ -43,6 +47,7 @@ void RestScene::smith(bool isCoop) {
             if (r.upgradeCardInMasterDeck(uid)) {
                 const CardInstance* afterPtr = r.findMasterDeckCard(uid);
                 CardInstance afterCopy = afterPtr ? *afterPtr : beforeCopy;
+                journal::write("【休息】玩家1 锻造升级：" + afterCopy.displayName());
                 markDoneUi("铁锤落下，卡牌已完成强化升级！");
                 if (beforePtr) {
                     CardAnimEffects::playCardUpgradeShowcase(
@@ -64,6 +69,7 @@ void RestScene::healAlly(std::shared_ptr<PlayerId> targetAllyId) {
 
 void RestScene::recordRest() {
     SceneNavigator::instance().run().setRestActionTaken(true);
+    journal::snapshot(SceneNavigator::instance().run());
     SceneNavigator::instance().saveRun();
 }
 

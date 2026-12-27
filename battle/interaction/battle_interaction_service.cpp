@@ -1,7 +1,9 @@
+#include "shared/EventLog.h"
 #include "battle_interaction_internal.hpp"
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <vector>
 
 namespace spire::battle::ui {
@@ -101,16 +103,23 @@ void BattleInteractionLayer::Impl::commitIntent(
     if (service_ == nullptr) return;
 
     const auto version = generation_;
+    const bool networked = session_ && session_->networked();
+    const auto item = selectedName_;
     const auto result = service_->submit(intent);
+    if (result.accepted && !networked && intent.kind == ActionKind::EndTurn)
+        journal::write("【结束回合】玩家" + std::to_string(intent.actor));
+    if (result.accepted && intent.target && feedback_ && version == generation_ &&
+        (intent.kind == ActionKind::UsePotion || networked))
+        journal::write("【选择目标】" + selectedName_ + " → " + feedback_->entityName(intent.target));
     if (hasActiveDrag()) {
-        cancelDrag();
+        cancelDrag(!result.accepted);
         if (version != generation_) return;
         clearActorHover();
     }
     if (version != generation_) return;
     if (!result.accepted) {
         refreshInputEnabled();
-        if (version == generation_) handleReject(result.reason, intent.kind);
+        if (version == generation_) handleReject(result.reason, intent.kind, item);
         return;
     }
     handlePostSubmitStatus();
@@ -124,8 +133,9 @@ void BattleInteractionLayer::Impl::validateAndSubmitIntent(
         return;
     }
     const auto version = generation_;
+    const auto item = selectedName_;
     if (hasActiveDrag()) cancelDrag();
-    if (version == generation_) handleReject(result.reason, intent.kind);
+    if (version == generation_) handleReject(result.reason, intent.kind, item);
 }
 
 void BattleInteractionLayer::Impl::handlePostSubmitStatus() {
@@ -147,7 +157,16 @@ void BattleInteractionLayer::Impl::handleBattleFinished() {
     if (version == generation_ && battleVictory_) showRewardWindow();
 }
 
-void BattleInteractionLayer::Impl::handleReject(RejectReason reason, ActionKind kind) {
+void BattleInteractionLayer::Impl::handleReject(RejectReason reason, ActionKind kind, const std::string& item) {
+    static const char* reasons[] = {"操作被拒绝", "战斗已结束", "未找到角色", "角色已倒地", "本回合已结束",
+                                    "找不到该物品", "能量不足", "当前无法使用", "目标无效", "药水已使用",
+                                    "选择不匹配", "当前阶段无法操作"};
+    const auto index = static_cast<unsigned>(reason);
+    const auto action = (choiceOpen_ || reason == RejectReason::ChoiceMismatch) ? "卡牌选择" :
+                        kind == ActionKind::PlayCard ? "打出卡牌" :
+                        kind == ActionKind::UsePotion ? "使用药水" : "结束回合";
+    journal::write(std::string("【操作失败】") + action + (item.empty() ? "" : "【" + item + "】") + "失败：" +
+                   (index < std::size(reasons) ? reasons[index] : reasons[0]));
     const auto version = generation_;
     if (feedback_) feedback_->showReject(reason);
     if (version != generation_) return;
@@ -230,7 +249,7 @@ void BattleInteractionLayer::Impl::clearSessionUi() {
     const auto version = generation_;
     inputEnabled_ = false;
     pointerDown_ = dragging_ = false;
-    if (hasActiveDrag()) cancelDrag();
+    if (hasActiveDrag()) cancelDrag(false);
     if (version != generation_) return;
     closeTransientWindows();
     if (version == generation_) resetInteractionState();

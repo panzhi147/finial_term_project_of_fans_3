@@ -81,6 +81,7 @@ EventExecutionResult EventModel::applyChoiceForPlayer(RunState& run, PlayerId pi
     } else if (op == "gain_gold" && parts.size() >= 2) {
         const int amt = std::stoi(parts[1]);
         actor->gold += amt;
+        run.stats().goldEarned += amt;
         res.summaryText = "获得了 " + std::to_string(amt) + " 金币。";
     } else if (op == "gain_relic") {
         const std::string rid = run.grantRandomRelicForPlayer(actorId, RelicTier::Common);
@@ -263,6 +264,7 @@ EventExecutionResult EventModel::applyChoiceForPlayer(RunState& run, PlayerId pi
         const int g = std::stoi(parts[1]);
         const int h = std::stoi(parts[2]);
         actor->gold += g;
+        run.stats().goldEarned += g;
         const int healed = actor->heal(h);
         res.summaryText = "搜刮了 " + std::to_string(g) + " 金币，并回复了 " + std::to_string(healed) + " 点生命。";
     } else if (op == "maxhp_loss_heal_percent" && parts.size() >= 3) {

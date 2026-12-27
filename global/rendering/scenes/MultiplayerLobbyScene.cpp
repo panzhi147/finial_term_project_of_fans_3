@@ -1,3 +1,4 @@
+#include "shared/EventLog.h"
 #include "global/rendering/scenes/MultiplayerLobbyScene.h"
 #include "core/generic/Random.h"
 #include "application/scenes/SceneNavigator.h"
@@ -162,6 +163,13 @@ void MultiplayerLobbyScene::rebuildCurrentView() {
     const LobbyState st = net_->lobbyState();
     renderedPhase_ = st.phase;
     lastLobbySig_ = buildLobbySignature(st);
+    std::string roster = st.phase == LobbyPhase::CharacterSelect ? "选角" :
+                         st.phase == LobbyPhase::InGame ? "游戏中" : "等待";
+    for (const auto& m : st.members) {
+        roster += "；" + m.displayName + " " + characterNameCn(m.heroClass) +
+                  (!m.connected ? " 已断开" : m.ready ? " 已准备" : " 未准备");
+    }
+    journal::write("【联机】" + roster + "；种子 " + std::to_string(st.seed));
     if (st.phase == LobbyPhase::CharacterSelect) {
         buildCharacterSelect(st);
     } else {
@@ -317,6 +325,7 @@ void MultiplayerLobbyScene::buildCloudEntryContent(std::function<void()> unfocus
     contentLayer_->addChild(rightTitle, 3);
 
     auto* refreshBtn = UiTheme::makeButton("刷新列表", Size(124.0f, 34.0f), [this]() {
+        journal::view("刷新云端房间列表");
         requestCloudRoomsRefresh();
     }, false, 14.5f);
     refreshBtn->setPosition(Vec2(1134.0f, 544.0f));
@@ -454,6 +463,7 @@ void MultiplayerLobbyScene::buildLanEntryContent(std::function<void()> unfocusAl
     contentLayer_->addChild(rightTitle, 3);
 
     auto* refreshBtn = UiTheme::makeButton("扫描局域网", Size(128.0f, 34.0f), [this]() {
+        journal::view("刷新局域网房间列表");
         requestLanActiveScan();
     }, false, 14.5f);
     refreshBtn->setPosition(Vec2(1134.0f, 544.0f));

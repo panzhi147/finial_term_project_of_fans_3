@@ -108,8 +108,12 @@ protected:
     */
     virtual std::string settingsFilePath() const = 0;
     RunState run_;
+    TypedEventBus::ScopedSubscription played_ = run_.bus().subscribe<CardPlayedEvent>(
+        [this](const CardPlayedEvent&) { ++run_.stats().cardsPlayed; });
+    bool networkAbandoned_ = false;
     UserSettings settings_;
     std::shared_ptr<NetMultiplayerTransport> netTransport_;
+    std::uint64_t abandonRequest_ = 0;
     bool coopDisconnectHandled_ = false;
     std::uint64_t nextClientReqId_ = 0;
     std::deque<NetVisualEvent> coopVisualEvents_;

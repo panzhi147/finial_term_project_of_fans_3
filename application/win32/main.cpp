@@ -23,6 +23,9 @@
  ****************************************************************************/
 
 #include "main.h"
+#include <shellapi.h>
+#include "shared/EventLog.h"
+namespace spire::cli { int runConsole(); }
 #include <filesystem>
 #include "application/AppDelegate.h"
 #include "cocos2d.h"
@@ -42,6 +45,18 @@ int WINAPI _tWinMain(HINSTANCE hInstance,
     if (!len || len >= _countof(exe)) return EXIT_FAILURE;
     std::filesystem::current_path(std::filesystem::path(exe).parent_path());
 
+    int argc = 0;
+    auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    bool bycmd = false;
+    for (int i = 1; argv && i < argc; ++i)
+        if (wcscmp(argv[i], L"--bycmd") == 0) bycmd = true;
+    if (argv) LocalFree(argv);
+    if (bycmd) return spire::cli::runConsole();
+    // Cocos also sends its OpenGL startup diagnostics to redirected CRT streams.
+    std::freopen("NUL", "w", stdout);
+    std::freopen("NUL", "w", stderr);
+    spire::journal::open(false);
+    spire::journal::view("标题");
     // create the application instance
     AppDelegate app;
     return Application::getInstance()->run();

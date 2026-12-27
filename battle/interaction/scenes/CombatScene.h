@@ -15,6 +15,7 @@ public:
     void onExit() override;
     const render::BattleRenderer* presentation() const;
     void notifyBattleFinished() override;
+    bool networked() const override { return run.isMultiplayer(); }
     void requestAbandonBattle() override;
     void onPauseRequested() override;
     void onResumeRequested() override;
@@ -26,6 +27,8 @@ public:
 private:
     bool paused();
     void detach();
+    void recordBattleEvents(const std::vector<battle::BattleEvent>& events);
+    std::vector<battle::BattleEnemyView> previousEnemies;
     SceneNavigator& nav = SceneNavigator::instance();
     RunState& run = nav.run();
     battle::ui::BattleInteractionLayer* layer = nullptr;
