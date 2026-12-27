@@ -14,6 +14,8 @@ public:
     void update(float dt) override;
     void onExit() override;
     const render::BattleRenderer* presentation() const;
+    bool closeRoutePreview();
+    bool handleBackKey();
     void notifyBattleFinished() override;
     bool networked() const override { return run.isMultiplayer(); }
     void requestAbandonBattle() override;
@@ -37,6 +39,7 @@ private:
     render::RouteMap* route = nullptr;
     cocos2d::Label* notice = nullptr;
     std::uint64_t version = 0, noticeSeq = 0;
+    float playingElapsed_ = 0.0f;
     bool skip = false, finished = false, suspended = false;
 };
 } // namespace spire

@@ -152,6 +152,27 @@ bool TopHudBar::init(RunState& run) {
     potionPopup_->setVisible(false);
     addChild(potionPopup_, 25);
 
+    auto* dismissTouch = EventListenerTouchOneByOne::create();
+    dismissTouch->setSwallowTouches(false);
+    dismissTouch->onTouchBegan = [this](Touch* t, Event*) {
+        if (!potionPopup_ || !potionPopup_->isVisible()) return false;
+        const Vec2 world = t->getLocation();
+        const Vec2 inBar = convertToNodeSpace(world);
+        if (potionRow_ && Rect(450.0f, 0.0f, 175.0f, 56.0f).containsPoint(inBar)) return false;
+        if (potionPopup_->getChildrenCount() > 0) {
+            const Vec2 inPopup = potionPopup_->convertToNodeSpace(world);
+            if (auto* panel = potionPopup_->getChildren().at(0)) {
+                const Size sz = panel->getContentSize();
+                if (Rect(-sz.width * 0.5f, -sz.height * 0.5f, sz.width, sz.height).containsPoint(inPopup)) {
+                    return false;
+                }
+            }
+        }
+        hidePotionPopup();
+        return false;
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(dismissTouch, this);
+
     refresh();
     return true;
 }
@@ -351,7 +372,12 @@ void TopHudBar::refresh() {
         relicPage_ = std::clamp(relicPage_, 0, relicTotalPages_ - 1);
 
         const bool canPrev = (relicPage_ > 0);
-        auto* prevBtn = UiTheme::makeButton("<", Size(26.0f, 30.0f), [this]() { previousRelics(); }, false, 15.0f);
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+        const Size pagerSize(32.0f, 36.0f);
+#else
+        const Size pagerSize(26.0f, 30.0f);
+#endif
+        auto* prevBtn = UiTheme::makeButton("<", pagerSize, [this]() { previousRelics(); }, false, 15.0f);
         prevBtn->setPosition(Vec2(609.0f, 0.0f));
         prevBtn->setEnabled(canPrev);
         if (!canPrev) prevBtn->setOpacity(115);
@@ -365,7 +391,7 @@ void TopHudBar::refresh() {
         }
 
         const bool canNext = (relicPage_ + 1 < relicTotalPages_);
-        auto* nextBtn = UiTheme::makeButton(">", Size(26.0f, 30.0f), [this]() { nextRelics(); }, false, 15.0f);
+        auto* nextBtn = UiTheme::makeButton(">", pagerSize, [this]() { nextRelics(); }, false, 15.0f);
         nextBtn->setPosition(Vec2(870.0f, 0.0f));
         nextBtn->setEnabled(canNext);
         if (!canNext) nextBtn->setOpacity(115);

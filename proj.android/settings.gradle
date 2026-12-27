@@ -1,0 +1,12 @@
+def cocosRoot = System.getenv("COCOS2DX_ROOT_PATH")
+if (!cocosRoot && hasProperty("COCOS2DX_ROOT_PATH")) {
+    cocosRoot = property("COCOS2DX_ROOT_PATH")
+}
+if (!cocosRoot) {
+    cocosRoot = "E:/cocos2d-x-4.0"
+}
+
+include ':libcocos2dx'
+project(':libcocos2dx').projectDir = new File(cocosRoot, 'cocos/platform/android/libcocos2dx')
+include ':SpireCampaign'
+project(':SpireCampaign').projectDir = new File(settingsDir, 'app')

@@ -75,6 +75,13 @@ void bindChoices(cocos2d::Node* container, const EventDef& event,
         tile->setTouchEnabled(enabled);
         tile->setCascadeOpacityEnabled(true);
         if (!enabled) tile->setOpacity(120);
+        if (enabled) {
+            tile->addTouchEventListener([tile](cocos2d::Ref*, cocos2d::ui::Widget::TouchEventType type) {
+                if (type == cocos2d::ui::Widget::TouchEventType::BEGAN) tile->setOpacity(205);
+                else if (type == cocos2d::ui::Widget::TouchEventType::ENDED ||
+                         type == cocos2d::ui::Widget::TouchEventType::CANCELED) tile->setOpacity(255);
+            });
+        }
         tile->addClickEventListener([choose, ch](cocos2d::Ref*) { choose(ch); });
     }
 }

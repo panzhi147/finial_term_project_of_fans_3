@@ -597,8 +597,9 @@ void MultiplayerLobbyScene::buildWaitingRoom(const LobbyState& st) {
         addrInfo = "云端房间号: " + st.roomCode + "   (分享给好友即可远程加入)";
     } else {
         const auto ips = NetUtils::getLocalLanIpv4Addresses();
+        const std::string hostIp = ips.empty() ? "127.0.0.1" : ips[0];
         addrInfo = isHost
-                       ? ("邀请IP: " + ips[0] + ":" + std::to_string(st.port) + "   (同机测试可用 127.0.0.1:" + std::to_string(st.port) + ")")
+                       ? ("邀请IP: " + hostIp + ":" + std::to_string(st.port) + "   (同机测试可用 127.0.0.1:" + std::to_string(st.port) + ")")
                        : ("已连接端口: " + std::to_string(st.port));
     }
     addrInfo += "   ·   当前人数: " + std::to_string(connCount) + " / " + std::to_string(kMaxCoopPlayers);

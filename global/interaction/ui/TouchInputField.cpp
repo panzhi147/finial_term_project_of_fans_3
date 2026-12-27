@@ -50,14 +50,19 @@ public:
         if (onReturn_) onReturn_(val);
     }
 
-    void editBoxEditingDidEndWithAction(ui::EditBox*, EditBoxEndAction) override {
+    void editBoxEditingDidEndWithAction(ui::EditBox* editBox, EditBoxEndAction) override {
+        const std::string val = editBox && editBox->getText() ? editBox->getText() : "";
         if (onFocusChanged_) onFocusChanged_(false);
+        if (onEditingEnded_) onEditingEnded_(val);
     }
 
 private:
     std::function<void(const std::string&)> onTextChanged_;
     std::function<void(const std::string&)> onReturn_;
     std::function<void(bool)> onFocusChanged_;
+    std::function<void(const std::string&)> onEditingEnded_;
+public:
+    void setOnEditingEnded(std::function<void(const std::string&)> cb) { onEditingEnded_ = std::move(cb); }
 };
 
 } // namespace
@@ -154,10 +159,10 @@ bool TouchInputField::init(const Size& size,
         editBox_ = ui::EditBox::create(size, bg9);
         editBox_->setAnchorPoint(Vec2(0.0f, 0.0f));
         editBox_->setPosition(Vec2::ZERO);
-        editBox_->setFontName(theme::kFontPath);
+        editBox_->setFontName("");
         editBox_->setFontSize(static_cast<int>(fontSize_));
         editBox_->setFontColor(theme::kCreamText);
-        editBox_->setPlaceholderFontName(theme::kFontPath);
+        editBox_->setPlaceholderFontName("");
         editBox_->setPlaceholderFontSize(static_cast<int>(fontSize_));
         editBox_->setPlaceholderFontColor(theme::kMutedText);
         editBox_->setPlaceHolder(placeholder_.c_str());
@@ -166,22 +171,33 @@ bool TouchInputField::init(const Size& size,
         editBox_->setInputMode(filter_ == FilterMode::DigitsOnly
                                    ? ui::EditBox::InputMode::NUMERIC
                                    : ui::EditBox::InputMode::SINGLE_LINE);
+        if (filter_ != FilterMode::AnySingleLine) {
+            editBox_->setInputFlag(ui::EditBox::InputFlag::SENSITIVE);
+        }
 
-        editDelegate_ = std::make_unique<MobileEditBoxDelegate>(
-            [this](const std::string& raw) {
+        auto syncing = std::make_shared<bool>(false);
+        auto* delegate = new MobileEditBoxDelegate(
+            [this, syncing](const std::string& raw) {
+                if (*syncing) return;
                 const std::string clean = sanitize(raw, filter_, maxLen_);
-                if (clean != raw && editBox_) {
+                if (filter_ != FilterMode::AnySingleLine && clean != raw && editBox_) {
+                    *syncing = true;
                     editBox_->setText(clean.c_str());
+                    *syncing = false;
                 }
                 if (clean != text_) {
                     text_ = clean;
                     if (onChanged_) onChanged_(text_);
                 }
             },
-            [this](const std::string& raw) {
+            [this, syncing](const std::string& raw) {
                 const std::string clean = sanitize(raw, filter_, maxLen_);
                 text_ = clean;
-                if (editBox_) editBox_->setText(clean.c_str());
+                if (editBox_) {
+                    *syncing = true;
+                    editBox_->setText(clean.c_str());
+                    *syncing = false;
+                }
                 if (onChanged_) onChanged_(text_);
                 if (onReturn_) onReturn_(text_);
             },
@@ -189,6 +205,19 @@ bool TouchInputField::init(const Size& size,
                 focused_ = f;
                 refreshDesktopVisual();
             });
+        delegate->setOnEditingEnded([this, syncing](const std::string& raw) {
+            const std::string clean = sanitize(raw, filter_, maxLen_);
+            if (editBox_ && clean != raw) {
+                *syncing = true;
+                editBox_->setText(clean.c_str());
+                *syncing = false;
+            }
+            if (clean != text_) {
+                text_ = clean;
+                if (onChanged_) onChanged_(text_);
+            }
+        });
+        editDelegate_.reset(delegate);
         editBox_->setDelegate(editDelegate_.get());
         addChild(editBox_, 2);
         refreshDesktopVisual();

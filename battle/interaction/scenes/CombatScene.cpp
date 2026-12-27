@@ -58,12 +58,19 @@ bool CombatScene::init() {
         if (!route || paused()) return;
         auto* back = route->getChildByName("MapCloseButton");
         if (back && back->getBoundingBox().containsPoint({e->getCursorX(), e->getCursorY()})) {
-            journal::view("关闭地图");
-            route->removeFromParent();
-            route = nullptr;
+            closeRoutePreview();
         }
     };
     getEventDispatcher()->addEventListenerWithSceneGraphPriority(mouse, this);
+    auto* skipTouch = EventListenerTouchOneByOne::create();
+    skipTouch->setSwallowTouches(false);
+    skipTouch->onTouchBegan = [this](Touch*, Event*) {
+        if (playback && playback->playing() && playingElapsed_ >= 0.15f && !paused() && !route) {
+            skip = true;
+        }
+        return false;
+    };
+    getEventDispatcher()->addEventListenerWithSceneGraphPriority(skipTouch, this);
     auto* keys = EventListenerKeyboard::create();
     keys->onKeyPressed = [this](EventKeyboard::KeyCode code, Event*) {
         if (code == EventKeyboard::KeyCode::KEY_SPACE && !paused() && !route) skip = true;
@@ -176,6 +183,11 @@ void CombatScene::update(float dt) {
         skip = false;
     }
     const bool locked = paused() || route || playback->playing();
+    if (playback->playing() && !paused() && !route) {
+        playingElapsed_ += dt;
+    } else {
+        playingElapsed_ = 0.0f;
+    }
     if (locked != suspended) {
         suspended = locked;
         layer->setInputSuspended(locked);
@@ -199,6 +211,24 @@ void CombatScene::onExit() {
 }
 
 const render::BattleRenderer* CombatScene::presentation() const { return renderer.get(); }
+
+bool CombatScene::closeRoutePreview() {
+    if (!route) return false;
+    journal::view("关闭地图");
+    route->removeFromParent();
+    route = nullptr;
+    if (layer && !paused() && (!playback || !playback->playing())) {
+        suspended = false;
+        layer->setInputSuspended(false);
+    }
+    return true;
+}
+
+bool CombatScene::handleBackKey() {
+    if (closeRoutePreview()) return true;
+    if (layer && layer->handleBackAction()) return true;
+    return false;
+}
 
 void CombatScene::notifyBattleFinished() { finished = true; }
 
@@ -225,7 +255,7 @@ void CombatScene::onRouteRequested() {
     route->setName("route_preview");
     addChild(route, 60);
     route->present(makeRouteView(run, true));
-    rooms::bindMapInput(route, true);
+    rooms::bindMapInput(route, true, [this]() { closeRoutePreview(); });
     route->focus(std::to_string(run.currentNodeId().value()));
     layer->setInputSuspended(true);
     suspended = true;

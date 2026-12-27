@@ -2,7 +2,9 @@
 #include "battle/rendering/battle_renderer.hpp"
 #include <algorithm>
 #include <cmath>
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 namespace spire::render {
 using namespace battle;
@@ -216,11 +218,15 @@ void BattleRenderer::drawDeck() {
                     return a.type < b.type;
                 if (sortKey == 2)
                     return a.cost < b.cost;
+#ifdef _WIN32
                 std::u16string x, y;
                 cocos2d::StringUtils::UTF8ToUTF16(style.cardNames[a.defId], x);
                 cocos2d::StringUtils::UTF8ToUTF16(style.cardNames[b.defId], y);
                 return CompareStringW(0x0804, 0, (LPCWSTR)x.c_str(), -1, (LPCWSTR)y.c_str(), -1) ==
                        CSTR_LESS_THAN;
+#else
+                return style.cardNames[a.defId] < style.cardNames[b.defId];
+#endif
             });
     }
     caption(modal, name + " · " + to_string(shown.size()) + " 张",

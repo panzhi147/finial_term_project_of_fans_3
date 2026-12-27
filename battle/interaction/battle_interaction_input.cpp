@@ -21,6 +21,7 @@ constexpr char kEndTurnButtonName[] = "EndTurnButton";
 constexpr char kDeckButtonName[] = "DeckButton";
 constexpr char kAbandonButtonName[] = "AbandonButton";
 constexpr char kPauseButtonName[] = "PauseButton";
+constexpr char kCancelDragButtonName[] = "CancelDragButton";
 constexpr char kRewardSkipButtonName[] = "RewardSkipButton";
 constexpr char kChoiceConfirmButtonName[] = "ChoiceConfirmButton";
 constexpr char kChoiceCancelButtonName[] = "ChoiceCancelButton";
@@ -245,6 +246,18 @@ void BattleInteractionLayer::Impl::setInputSuspended(bool suspended) {
     if (suspended) onPointerCancel(InputSource::Mouse);
 }
 
+bool BattleInteractionLayer::Impl::handleBackAction() {
+    if (hasActiveDrag()) {
+        cancelDrag();
+        return true;
+    }
+    if (deckOpen_) {
+        closeDeck();
+        return true;
+    }
+    return false;
+}
+
 void BattleInteractionLayer::Impl::attach() {
     if (reschedule_) owner_->scheduleUpdate();
     reschedule_ = false;
@@ -353,16 +366,21 @@ void BattleInteractionLayer::Impl::onPointerMove(const cocos2d::Vec2& world,
     }
     if (deckOpen_) {
         if (deckScrollActive_ && pointerDown_) {
-            updateDeckScrollByPointer(world);
+            if (pressPos_.getDistance(world) > kDeckScrollTapThreshold) {
+                deckScrollDragged_ = true;
+            }
+            updateDeckScrollByPointer(world, source);
         }
         return;
     }
     if (choiceOpen_) return;
 
     if (hasActiveDrag()) {
+        const float threshold = (source == InputSource::Touch) ? kTouchDragThreshold : kDragThreshold;
         if (pointerDown_ &&
-            pressPos_.getDistance(world) > kDragThreshold) {
+            pressPos_.getDistance(world) > threshold) {
             dragging_ = true;
+            activeDragSource_ = source;
             inputState_ = InputState::Dragging;
         }
         updateDrag(world);
@@ -377,19 +395,40 @@ void BattleInteractionLayer::Impl::onPointerMove(const cocos2d::Vec2& world,
 
 void BattleInteractionLayer::Impl::onPointerUp(const cocos2d::Vec2& world,
                                                InputSource source) {
-    (void)source;
     if (!synchronizePointer()) return;
     if (deckOpen_ && deckScrollActive_) {
+        const bool wasTap = (source == InputSource::Touch && !deckScrollDragged_);
         deckScrollActive_ = false;
+        deckScrollDragged_ = false;
         pointerDown_ = false;
+        if (wasTap && feedback_) {
+            feedback_->inspectAt(world);
+        }
         return;
     }
 
+    const float threshold = (source == InputSource::Touch) ? kTouchDragThreshold : kDragThreshold;
     if (mode_ == InteractionMode::Battle && pointerDown_ &&
-        hasActiveDrag() && (dragging_ || pressPos_.getDistance(world) > kDragThreshold)) {
+        hasActiveDrag() && (dragging_ || pressPos_.getDistance(world) > threshold)) {
         EntityId target = kNoEntity;
         if (dragNeedsTarget_ && layout_) {
             target = layout_->hitEntity(world);
+        }
+        if (source == InputSource::Touch) {
+            if (dragNeedsTarget_) {
+                if (target != kNoEntity) {
+                    finishDrag(target);
+                } else {
+                    cancelDrag();
+                }
+            } else if (dragKind_ == ActionKind::PlayCard && world.y <= 220.0f) {
+                cancelDrag();
+            } else if (dragKind_ == ActionKind::UsePotion && world.y >= 630.0f) {
+                cancelDrag();
+            } else {
+                finishDrag(kNoEntity);
+            }
+            return;
         }
         finishDrag(target);
         return;
@@ -403,6 +442,7 @@ void BattleInteractionLayer::Impl::onPointerCancel(InputSource source) {
     (void)source;
     cancelDrag();
     deckScrollActive_ = false;
+    deckScrollDragged_ = false;
     pointerDown_ = false;
     dragging_ = false;
 }
@@ -447,6 +487,7 @@ bool BattleInteractionLayer::Impl::handleDeckPointerDown(
     const cocos2d::Vec2& world) {
     if (layout_ && layout_->hitDeckScrollArea(world)) {
         deckScrollActive_ = true;
+        deckScrollDragged_ = false;
         lastDeckScrollY_ = world.y;
         pointerDown_ = true;
         pressPos_ = world;
@@ -474,7 +515,7 @@ bool BattleInteractionLayer::Impl::handlePendingSelectionPointerDown(
             return true;
         }
 
-        if (isEndTurnButtonHit(world) || isDeckButtonHit(world) ||
+        if (isCancelDragButtonHit(world) || isEndTurnButtonHit(world) || isDeckButtonHit(world) ||
             isAbandonButtonHit(world) || isPauseButtonHit(world)) {
             cancelDrag();
             return true;
@@ -512,7 +553,14 @@ void BattleInteractionLayer::Impl::handleBattleFirstPointerDown(
         return;
     }
     pointerDown_ = false;
-    if (!tryClickBattleButton(world)) trySelectActor(world, source);
+    if (tryClickBattleButton(world)) return;
+    if (source == InputSource::Touch && feedback_ && feedback_->inspectAt(world)) {
+        return;
+    }
+    if (source == InputSource::Touch && feedback_) {
+        feedback_->clearInspect();
+    }
+    trySelectActor(world, source);
 }
 
 void BattleInteractionLayer::Impl::handleChoicePointerDown(
@@ -668,10 +716,12 @@ void BattleInteractionLayer::Impl::onActorSelected(EntityId actor) {
 }
 
 void BattleInteractionLayer::Impl::updateDeckScrollByPointer(
-    const cocos2d::Vec2& world) {
+    const cocos2d::Vec2& world, InputSource source) {
     if (!deckOpen_ || !deckScrollActive_ || feedback_ == nullptr) return;
 
-    const float deltaY = (lastDeckScrollY_ - world.y) * kTouchScrollScale;
+    const float rawDelta = lastDeckScrollY_ - world.y;
+    const float scale = (source == InputSource::Touch) ? (1.0f / 54.0f) : kTouchScrollScale;
+    const float deltaY = rawDelta * scale;
     lastDeckScrollY_ = world.y;
     feedback_->scrollDeck(deltaY);
 }
@@ -699,6 +749,11 @@ bool BattleInteractionLayer::Impl::isAbandonButtonHit(
 bool BattleInteractionLayer::Impl::isPauseButtonHit(
     const cocos2d::Vec2& world) const {
     return IsNodeHit(owner_, kPauseButtonName, world);
+}
+
+bool BattleInteractionLayer::Impl::isCancelDragButtonHit(
+    const cocos2d::Vec2& world) const {
+    return IsNodeHit(owner_, kCancelDragButtonName, world);
 }
 
 bool BattleInteractionLayer::Impl::isRewardSkipButtonHit(

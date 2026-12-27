@@ -1,0 +1,114 @@
+apply plugin: 'com.android.application'
+
+def cocosRootPath = System.getenv("COCOS2DX_ROOT_PATH")
+if (!cocosRootPath && project.hasProperty("COCOS2DX_ROOT_PATH")) {
+    cocosRootPath = project.property("COCOS2DX_ROOT_PATH")
+}
+if (!cocosRootPath) {
+    cocosRootPath = "E:/cocos2d-x-4.0"
+}
+def appVersionName = project.hasProperty("APP_VERSION_NAME") ? project.property("APP_VERSION_NAME") : "1.1.0"
+def appVersionCode = project.hasProperty("APP_VERSION_CODE") ? project.property("APP_VERSION_CODE").toInteger() : 2
+def stagedAssetsDir = file("${buildDir}/spire_assets")
+
+android {
+    namespace 'com.spirecampaign.ninelayers'
+    compileSdkVersion PROP_COMPILE_SDK_VERSION.toInteger()
+
+    defaultConfig {
+        applicationId "com.spirecampaign.ninelayers"
+        minSdkVersion PROP_MIN_SDK_VERSION.toInteger()
+        targetSdkVersion PROP_TARGET_SDK_VERSION.toInteger()
+        versionCode appVersionCode
+        versionName appVersionName
+
+        externalNativeBuild {
+            cmake {
+                targets 'SpireCampaign'
+                arguments "-DCOCOS2DX_ROOT_PATH=${cocosRootPath}",
+                          "-DSPIRE_BUILD_TESTS=OFF",
+                          "-DSPIRE_DESKTOP=OFF",
+                          "-DCMAKE_FIND_ROOT_PATH=",
+                          "-DANDROID_STL=c++_static",
+                          "-DANDROID_TOOLCHAIN=clang",
+                          "-DANDROID_ARM_NEON=TRUE"
+                cppFlags "-std=c++17 -frtti -fexceptions -fsigned-char"
+            }
+        }
+
+        ndk {
+            abiFilters = []
+            abiFilters.addAll(PROP_APP_ABI.split(':').collect { it as String })
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    sourceSets.main {
+        java.srcDir "src"
+        res.srcDir "res"
+        manifest.srcFile "AndroidManifest.xml"
+        assets.srcDirs = [stagedAssetsDir]
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "../../CMakeLists.txt"
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (project.hasProperty("RELEASE_STORE_FILE")) {
+                storeFile file(RELEASE_STORE_FILE)
+                storePassword RELEASE_STORE_PASSWORD
+                keyAlias RELEASE_KEY_ALIAS
+                keyPassword RELEASE_KEY_PASSWORD
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            debuggable false
+            jniDebuggable false
+            minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (project.hasProperty("RELEASE_STORE_FILE")) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            debuggable true
+            jniDebuggable true
+        }
+    }
+}
+
+tasks.register('syncGameAssets', Sync) {
+    into stagedAssetsDir
+    into('Resources') {
+        from "${projectDir}/../../Resources"
+        exclude "**/*.zip"
+        exclude "**/*.gz"
+        exclude "**/*.tmp"
+        exclude "**/*.pyc"
+        exclude "**/__pycache__/**"
+        exclude "save_*.json"
+        exclude "settings.json"
+    }
+    into('Resources/data') {
+        from "${projectDir}/../../battle/logic/data"
+    }
+}
+
+preBuild.dependsOn(syncGameAssets)
+
+dependencies {
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
+    implementation project(':libcocos2dx')
+}

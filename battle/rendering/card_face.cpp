@@ -1,5 +1,10 @@
-#include "renderer/CCGLProgramCache.h"
 #include "battle/rendering/battle_board.hpp"
+#if COCOS2D_VERSION >= 0x00040000
+#include "renderer/backend/Device.h"
+#include "renderer/backend/ProgramState.h"
+#else
+#include "renderer/CCGLProgramCache.h"
+#endif
 #include "renderer/ccShaders.h"
 
 namespace spire::render {
@@ -173,6 +178,29 @@ void cardFace(Node *p, Rect r, const BattleCardView &card, const Appearance &loo
                 : rarity == Rarity::Uncommon ? Color3B{85, 210, 255}
                                              : Color3B{212, 211, 202};
     if (auto ribbon = art(n, "rooms/card_banner", {0, 261, 240, 70}, true)) {
+#if COCOS2D_VERSION >= 0x00040000
+        static const char* kRarityRibbonFrag =
+            "#ifdef GL_ES\n"
+            "precision lowp float;\n"
+            "#endif\n"
+            "varying vec4 v_fragmentColor;\n"
+            "varying vec2 v_texCoord;\n"
+            "uniform sampler2D u_texture;\n"
+            "void main(){\n"
+            "    vec4 t = texture2D(u_texture, v_texCoord);\n"
+            "    gl_FragColor = vec4(v_fragmentColor.rgb * t.g, t.a * v_fragmentColor.a);\n"
+            "}\n";
+        auto* program = cocos2d::backend::Device::getInstance()->newProgram(
+            cocos2d::positionTextureColor_vert, kRarityRibbonFrag);
+        if (program) {
+            auto* ps = new (std::nothrow) cocos2d::backend::ProgramState(program);
+            if (ps) {
+                ribbon->setProgramState(ps);
+                ps->release();
+            }
+            program->release();
+        }
+#else
         auto cache = cocos2d::GLProgramCache::getInstance();
         auto program = cache->getGLProgram("RarityRibbon");
         if (!program) {
@@ -186,6 +214,7 @@ void cardFace(Node *p, Rect r, const BattleCardView &card, const Appearance &loo
         }
         if (program)
             ribbon->setGLProgram(program);
+#endif
         ribbon->setColor(tint);
     }
     string display =

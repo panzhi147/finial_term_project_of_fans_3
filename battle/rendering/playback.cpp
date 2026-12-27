@@ -164,9 +164,15 @@ void Playback::begin(const BattleEvent& event) {
         label = caption(out.effects, title, box(from.x, from.y, 295, 68),
                         event.type == Type::Damage ? 55 : 34, color);
     }
-    if (volume > 0)
+    if (volume > 0) {
+#if COCOS2D_VERSION >= 0x00040000
+        cocos2d::AudioEngine::play2d("sounds/" + sound + ".ogg", false,
+                                     std::min(volume, 1.f));
+#else
         cocos2d::experimental::AudioEngine::play2d("sounds/" + sound + ".ogg", false,
                                                    std::min(volume, 1.f));
+#endif
+    }
 }
 void Playback::animate(float t) {
     if (piece)

@@ -32,7 +32,9 @@ bool ShopScene::init() {
 
     hudBar_ = TopHudBar::create(run);
     hudBar_->setOnDeckClicked([this, &run]() {
-        addChild(DeckViewerOverlay::create("当前牌组", run.localDeck()), 30);
+        auto* ov = DeckViewerOverlay::create("当前牌组", run.localDeck());
+        ov->setName("modal_overlay");
+        addChild(ov, 30);
     });
     addChild(hudBar_, 20);
 
@@ -99,7 +101,12 @@ void ShopScene::showDetails(int index) {
     const auto& item = products_.at(index);
     constexpr float width = 314.f;
     auto* body = UiTheme::makeLabel(item.effect, 18.f, theme::kCreamText, TextHAlignment::LEFT, width - 36);
-    const float height = std::clamp(body->getContentSize().height + 96.f, 142.f, 350.f);
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    const float extraH = 72.f;
+#else
+    const float extraH = 0.f;
+#endif
+    const float height = std::clamp(body->getContentSize().height + 96.f + extraH, 142.f + extraH, 350.f + extraH);
     auto* panel = UiTheme::makePanel({width, height});
     panel->setName("ShopDetails");
     // Scale9Sprite and labels have no touch listeners.
@@ -119,10 +126,25 @@ void ShopScene::showDetails(int index) {
     };
     label(UiTheme::makeLabel(item.name, 21, theme::kGoldText), height-14, 28);
     label(UiTheme::makeLabel(item.category, 16, theme::kBlueText), height-45, 24);
-    label(body, height-76, height-90);
+    label(body, height-76, height-90-extraH);
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    auto* hint = UiTheme::makeLabel("再次点击商品或点击下方按钮购买", 13.f, theme::kMutedText);
+    hint->setPosition({width * 0.5f, 62.f});
+    panel->addChild(hint, 2);
+    auto* buyBtn = UiTheme::makeButton(
+        item.affordable ? ("购买 (" + std::to_string(item.price) + " G)") : "金币不足",
+        Size(210.f, 40.f),
+        [this, index]() { purchaseProduct(index); },
+        item.affordable, 16.5f);
+    buyBtn->setPosition({width * 0.5f, 30.f});
+    buyBtn->setEnabled(item.affordable);
+    if (!item.affordable) buyBtn->setOpacity(135);
+    panel->addChild(buyBtn, 3);
+#endif
 }
 
 void ShopScene::rebuildShelf() {
+    selectedProduct_ = -1;
     showDetails(-1);
     products_.clear();
     shelfLayer_->removeAllChildren();
@@ -148,7 +170,9 @@ void ShopScene::rebuildShelf() {
         std::string cost = card.isXCost() ? "X" : std::to_string(card.cost());
         std::string meta = std::string(cardTypeNameCn(card.def()->type)) + "  ·  " + cost + " 能量";
         if (card.starCost() > 0) meta += "  ·  " + std::to_string(card.starCost()) + " 星辰";
-        products_.push_back({Rect(x-64,y-111,128,201), card.displayName(), meta, card.formatDescription()});
+        const int prodIdx = static_cast<int>(products_.size());
+        products_.push_back({Rect(x-64,y-111,128,201), card.displayName(), meta, card.formatDescription(),
+                             ProductTip::Kind::Card, i, sc.price, run.localPlayer().gold >= sc.price, nullptr, nullptr});
         cn->setScale(cardScale);
         cn->setPosition(Vec2(x, y));
         shelfLayer_->addChild(cn, 1);
@@ -171,7 +195,7 @@ void ShopScene::rebuildShelf() {
         btn->setScale9Enabled(true);
         btn->setContentSize(Size(CardNode::kCardWidth * cardScale, CardNode::kCardHeight * cardScale));
         btn->setPosition(Vec2(x, y));
-        btn->addClickEventListener([this, &run, &shop, i](Ref*) { buyCard(run, shop, i); });
+        btn->addClickEventListener([this, prodIdx](Ref*) { handleProductTap(prodIdx); });
         shelfLayer_->addChild(btn, 5);
     }
 
@@ -186,9 +210,12 @@ void ShopScene::rebuildShelf() {
 
         auto* btn = ui::Button::create(icon, icon);
         btn->setPosition(Vec2(x, y));
-        if (rdef) products_.push_back({Rect(x-58,y-78,116,110), rdef->name, "遗物  ·  获得后生效", rdef->desc});
+        const int prodIdx = static_cast<int>(products_.size());
+        products_.push_back({Rect(x-58,y-78,116,110), rdef ? rdef->name : sr.relicId, "遗物  ·  获得后生效",
+                             rdef ? rdef->desc : "",
+                             ProductTip::Kind::Relic, i, sr.price, run.localPlayer().gold >= sr.price, rdef, nullptr});
         btn->setScale(1.05f);
-        btn->addClickEventListener([this, &run, &shop, i, rdef](Ref*) { buyRelic(run, shop, i, rdef); });
+        btn->addClickEventListener([this, prodIdx](Ref*) { handleProductTap(prodIdx); });
         shelfLayer_->addChild(btn, 2);
 
         auto* nameLbl = UiTheme::makeLabel(rdef ? rdef->name : sr.relicId, 14.0f, theme::kCreamText);
@@ -216,14 +243,16 @@ void ShopScene::rebuildShelf() {
 
         auto* btn = ui::Button::create(icon, icon);
         btn->setPosition(Vec2(x, y));
-        if (pdef) {
-            const char* use = pdef->target == TargetType::None ? "满足条件时自动触发" :
-                              pdef->target == TargetType::SingleEnemy ? "战斗中选择敌人" :
-                              pdef->id == "blood_potion" ? "使用后回复生命" : "战斗中对自己使用";
-            products_.push_back({Rect(x-51,y-78,102,110), pdef->name, std::string("药水  ·  ") + use, pdef->desc});
-        }
+        const int prodIdx = static_cast<int>(products_.size());
+        const char* use = pdef ? (pdef->target == TargetType::None ? "满足条件时自动触发" :
+                                  pdef->target == TargetType::SingleEnemy ? "战斗中选择敌人" :
+                                  pdef->id == "blood_potion" ? "使用后回复生命" : "战斗中对自己使用")
+                               : "战斗中使用";
+        products_.push_back({Rect(x-51,y-78,102,110), pdef ? pdef->name : sp.potionId,
+                             std::string("药水  ·  ") + use, pdef ? pdef->desc : "",
+                             ProductTip::Kind::Potion, i, sp.price, run.localPlayer().gold >= sp.price, nullptr, pdef});
         btn->setScale(0.95f);
-        btn->addClickEventListener([this, &run, &shop, i, pdef](Ref*) { buyPotion(run, shop, i, pdef); });
+        btn->addClickEventListener([this, prodIdx](Ref*) { handleProductTap(prodIdx); });
         shelfLayer_->addChild(btn, 2);
 
         auto* nLbl = UiTheme::makeLabel(pdef ? pdef->name : sp.potionId, 14.0f, theme::kCreamText);

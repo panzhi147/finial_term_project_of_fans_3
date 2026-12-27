@@ -58,12 +58,17 @@ Sprite* art(Node* p, const string& key, Rect r, bool stretch) {
 Label* caption(Node* p, const string& value, Rect r, float size, Color3B color, bool left) {
     if (value.empty())
         return nullptr;
-#if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
-    const char* font = "Microsoft YaHei";
+    Label* l = nullptr;
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    TTFConfig cfg("fonts/simhei.ttf", size);
+    l = Label::createWithTTF(cfg, value);
+    if (!l)
+        l = Label::createWithSystemFont(value, "sans-serif", size);
+#elif CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
+    l = Label::createWithSystemFont(value, "Microsoft YaHei", size);
 #else
-    const char* font = "sans-serif";
+    l = Label::createWithSystemFont(value, "sans-serif", size);
 #endif
-    auto* l = Label::createWithSystemFont(value, font, size);
     if (!l)
         return nullptr;
     l->setTextColor(Color4B(color));

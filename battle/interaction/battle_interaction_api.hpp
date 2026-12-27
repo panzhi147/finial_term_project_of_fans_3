@@ -185,6 +185,10 @@ public:
     virtual bool presentPile(EntityId, PileType, const std::vector<BattleCardView>&) { return false; }
     /// 处理牌组内的排序和预览控件。返回 true 时保留窗口。
     virtual bool deckClick(cocos2d::Vec2) { return false; }
+    /// 触屏点击查看提示/卡牌放大。返回 true 表示已消费点击。
+    virtual bool inspectAt(const cocos2d::Vec2&) { return false; }
+    /// 清除当前提示/查看状态。
+    virtual void clearInspect() {}
 
     /// 关闭牌组查看窗口并清理滚动状态。
     virtual void closeDeck() = 0;
@@ -434,6 +438,9 @@ public:
 
     /// 暂停时释放当前按键和触摸状态，保留牌堆和选牌窗口。
     void setInputSuspended(bool suspended);
+
+    /// 返回键处理：优先取消当前选牌或关闭牌堆/牌组窗口，返回 true 表示已消费。
+    bool handleBackAction();
 
     /// 进入场景：通过输入感知模块注册鼠标/触摸监听。
     void onEnter() override;

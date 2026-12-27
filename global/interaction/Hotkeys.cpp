@@ -18,6 +18,7 @@
 #include "run/rendering/scenes/TreasureScene.h"
 #include "global/rendering/ui/PauseMenuOverlay.h"
 #include "global/rendering/ui/UiTheme.h"
+#include "run/rendering/ui/DeckViewerOverlay.h"
 
 USING_NS_CC;
 
@@ -83,13 +84,18 @@ void SceneNavigator::attachGlobalHotkeys(Scene* scene) {
         if (auto* pauseOv = scene->getChildByName("pause_overlay")) {
             if (auto* menu = dynamic_cast<PauseMenuOverlay*>(pauseOv)) menu->logClose();
             pauseOv->removeFromParent();
-        } else if (auto* modal = scene->getChildByName("modal_overlay")) {
+        } else if (auto* combat = dynamic_cast<CombatScene*>(scene); combat && combat->handleBackKey()) {
+            return;
+        } else if (auto* modal = scene->getChildByName("modal_overlay");
+                   dynamic_cast<DeckViewerOverlay*>(modal) != nullptr) {
             modal->removeFromParent();
         } else if (isActiveRunPhase(run_.phase()) &&
                    dynamic_cast<TitleScene*>(scene) == nullptr &&
                    dynamic_cast<MultiplayerLobbyScene*>(scene) == nullptr) {
             togglePauseMenu(scene);
         } else if (dynamic_cast<MultiplayerLobbyScene*>(scene) != nullptr) {
+            disconnectMultiplayer(true);
+        } else if (dynamic_cast<GameOverScene*>(scene) != nullptr) {
             gotoTitle();
         }
     };

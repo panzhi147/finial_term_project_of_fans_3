@@ -7,7 +7,13 @@
 
 namespace spire::render {
 namespace {
-Rect toolBox(int i) { return box(26 + 42 * i, 42, 40, 42); }
+Rect toolBox(int i) {
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    return box(30 + 50 * i, 44, 48, 48);
+#else
+    return box(26 + 42 * i, 42, 40, 42);
+#endif
+}
 const Rect viewport{135, 0, 820, 659};
 const char *icons[] = {"monster", "elite", "unknown", "shop", "rest", "chest", "chest_boss", "start"};
 const char *labels[] = {"敌人", "精英", "未知", "商人", "休息", "宝箱", "首领", "起点"};

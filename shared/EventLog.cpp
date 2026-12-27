@@ -65,6 +65,24 @@ void open(bool console) {
         }
     } catch (const std::exception&) { if (console) std::cerr << "无法创建日志文件。\n"; }
 }
+void openInDirectory(const std::string& dir, bool console) {
+    auto& log = file();
+    std::lock_guard<std::mutex> lock(log.mutex);
+    if (log.stream.is_open() || dir.empty()) return;
+    try {
+#ifdef _WIN32
+        const auto pid = _getpid();
+#else
+        const auto pid = getpid();
+#endif
+        std::error_code ec;
+        auto folder = std::filesystem::path(dir);
+        std::filesystem::create_directories(folder, ec);
+        if (ec) return;
+        auto name = "spire-" + timestamp("%Y%m%d-%H%M%S") + "-" + std::to_string(pid) + ".log";
+        log.stream.open(folder / name, std::ios::binary | std::ios::app);
+    } catch (const std::exception&) { if (console) std::cerr << "无法创建日志文件。\n"; }
+}
 void write(const std::string& text) {
     auto& log = file();
     std::lock_guard<std::mutex> lock(log.mutex);

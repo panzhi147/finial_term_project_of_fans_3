@@ -57,6 +57,11 @@ void BattleInteractionLayer::setInputSuspended(bool suspended) {
     if (impl_) impl_->setInputSuspended(suspended);
 }
 
+bool BattleInteractionLayer::handleBackAction() {
+    cocos2d::RefPtr<BattleInteractionLayer> hold(this);
+    return impl_ ? impl_->handleBackAction() : false;
+}
+
 void BattleInteractionLayer::onEnter() {
     cocos2d::RefPtr<BattleInteractionLayer> hold(this);
     Layer::onEnter();

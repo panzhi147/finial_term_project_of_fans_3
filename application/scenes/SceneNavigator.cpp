@@ -55,7 +55,7 @@ bool SceneNavigator::reloadContent(std::string& summary) {
         summary = "请返回主菜单后重载，避免改变进行中的战斗或联机数据。";
         return false;
     }
-    if (!run_.loadTeamCatalog("Resources/data", summary)) return false;
+    if (!run_.loadTeamCatalog(contentDataDir_, summary)) return false;
     title->refreshCharacter();
     summary = "已重载角色、卡牌、怪物、遗物、药水、事件和遭遇配置";
     return true;

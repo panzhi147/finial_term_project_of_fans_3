@@ -21,6 +21,8 @@ public:
 
 
     bool reloadContent(std::string& summary);
+    void setContentDataDir(std::string dir) { contentDataDir_ = std::move(dir); }
+    const std::string& contentDataDir() const { return contentDataDir_; }
     void loadSettings();
 
     void startNewRun(std::uint64_t seed, CharacterClass heroClass = CharacterClass::Ironclad);
@@ -59,6 +61,7 @@ private:
     void showCoopDisconnectModal(const std::string& reason);
 
     std::function<void()> onCoopStateUpdated_;
+    std::string contentDataDir_ = "Resources/data";
     bool coopSchedulerActive_ = false;
     bool combatEndTransitionDeferred_ = false;
     std::optional<unsigned> transitionFrame_;

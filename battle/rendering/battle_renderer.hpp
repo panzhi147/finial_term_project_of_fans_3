@@ -21,6 +21,8 @@ class BattleRenderer final : public battle::ui::IBattleLayoutQuery,
     std::function<std::optional<battle::BattleCardView>(Id, Uid, Id)> previewCard;
     // 交互层在指针移动时传入世界坐标，离开窗口时传空值。
     void hoverAt(std::optional<Vec2> world);
+    bool inspectAt(const Vec2& world) override;
+    void clearInspect() override;
     void resize();
     void present(const battle::BattleView &snapshot);
     void setAppearance(Appearance look);

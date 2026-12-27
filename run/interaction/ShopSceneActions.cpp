@@ -33,6 +33,55 @@ void ShopScene::bindHover() {
     };
     mouse->onMouseDown = [this](EventMouse*) { showDetails(-1); };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(mouse, this);
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    auto* touchDismiss = EventListenerTouchOneByOne::create();
+    touchDismiss->setSwallowTouches(false);
+    touchDismiss->onTouchBegan = [this](Touch* t, Event*) {
+        if (selectedProduct_ < 0 || !details_) return false;
+        const Vec2 world = t->getLocation();
+        const Rect detailBox = details_->getBoundingBox();
+        if (detailBox.containsPoint(world)) return false;
+        const Vec2 local = shelfLayer_->convertToNodeSpace(world);
+        for (const auto& prod : products_) {
+            if (prod.bounds.containsPoint(local)) return false;
+        }
+        selectedProduct_ = -1;
+        showDetails(-1);
+        return false;
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(touchDismiss, this);
+#endif
+}
+
+void ShopScene::handleProductTap(int index) {
+    if (index < 0 || index >= static_cast<int>(products_.size())) return;
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    if (selectedProduct_ != index) {
+        selectedProduct_ = index;
+        showDetails(index);
+        return;
+    }
+#endif
+    purchaseProduct(index);
+}
+
+void ShopScene::purchaseProduct(int index) {
+    if (index < 0 || index >= static_cast<int>(products_.size())) return;
+    const auto item = products_[static_cast<std::size_t>(index)];
+    selectedProduct_ = -1;
+    auto& run = SceneNavigator::instance().run();
+    auto& shop = run.localShop();
+    switch (item.kind) {
+        case ProductTip::Kind::Card:
+            buyCard(run, shop, item.slotIndex);
+            break;
+        case ProductTip::Kind::Relic:
+            buyRelic(run, shop, item.slotIndex, item.relicDef);
+            break;
+        case ProductTip::Kind::Potion:
+            buyPotion(run, shop, item.slotIndex, item.potionDef);
+            break;
+    }
 }
 
 

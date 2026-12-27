@@ -31,6 +31,7 @@ bool DeckViewerOverlay::init(const std::string& title,
                              std::function<void(CardInstanceId)> onPick,
                              std::function<void()> onClose) {
     if (!Node::init()) return false;
+    setName("modal_overlay");
     setContentSize(Size(theme::kDesignW, theme::kDesignH));
 
     journal::view(title == "当前牌组" ? "查看牌组" : "查看" + title);
@@ -140,6 +141,7 @@ bool DeckViewerOverlay::initCombatChoice(const std::string& title,
                                          PickRange range,
                                          std::function<void(std::vector<CardInstanceId>)> onConfirm) {
     if (!Node::init()) return false;
+    setName("combat_choice_overlay");
     setContentSize(Size(theme::kDesignW, theme::kDesignH));
 
     auto* blocker = LayerColor::create(Color4B(8, 10, 16, 228), theme::kDesignW, theme::kDesignH);

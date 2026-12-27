@@ -171,6 +171,7 @@ struct BattleInteractionLayer::Impl : public IBattleInputHandler {
     /// 切换地图/战斗模式。
     void setMode(InteractionMode mode);
     void setInputSuspended(bool suspended);
+    bool handleBackAction();
 
     /// 每帧刷新输入可用性和鼠标停留状态。
     void update(float dt);
@@ -238,7 +239,7 @@ struct BattleInteractionLayer::Impl : public IBattleInputHandler {
     void updateRewardHover(const cocos2d::Vec2& world);
     void onRewardClicked(std::uint32_t rewardId);
     void onRewardSkipClicked();
-    void updateDeckScrollByPointer(const cocos2d::Vec2& world);
+    void updateDeckScrollByPointer(const cocos2d::Vec2& world, InputSource source);
 
     // ---------- 服务适配 ----------
     std::vector<ActionOption> fetchOptions(EntityId actor) const;
@@ -266,13 +267,16 @@ struct BattleInteractionLayer::Impl : public IBattleInputHandler {
     bool isDeckButtonHit(const cocos2d::Vec2& world) const;
     bool isAbandonButtonHit(const cocos2d::Vec2& world) const;
     bool isPauseButtonHit(const cocos2d::Vec2& world) const;
+    bool isCancelDragButtonHit(const cocos2d::Vec2& world) const;
     bool isRewardSkipButtonHit(const cocos2d::Vec2& world) const;
 
 private:
     /// 点击/拖动判定阈值（逻辑像素）。
     static constexpr float kDragThreshold = 6.0f;
+    static constexpr float kTouchDragThreshold = 18.0f;
     /// 触摸牌组滑动增量缩放系数。
     static constexpr float kTouchScrollScale = 1.0f;
+    static constexpr float kDeckScrollTapThreshold = 14.0f;
 
     // A callback can replace the binding or leave the scene synchronously.
     std::uint64_t generation_{0};
@@ -305,11 +309,13 @@ private:
     std::vector<EntityId> legalTargets_;
     bool pointerDown_{false};
     bool dragging_{false};
+    InputSource activeDragSource_{InputSource::Mouse};
     cocos2d::Vec2 pressPos_{cocos2d::Vec2::ZERO};
     cocos2d::Vec2 lastMouseWorld_{cocos2d::Vec2::ZERO};
 
     bool deckOpen_{false};
     bool deckScrollActive_{false};
+    bool deckScrollDragged_{false};
     float lastDeckScrollY_{0.0f};
     ChoicePrompt choicePrompt_{};
     std::vector<EntityId> choicePicks_;
