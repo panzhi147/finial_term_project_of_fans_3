@@ -24,6 +24,10 @@
 $env:COCOS317_STAGE = 'E:\co-game\build\engine317'
 cmake -S . -B build/campaign317 -G "Visual Studio 18 2026" -A Win32 "-Dsdk=$env:COCOS317_STAGE"
 cmake --build build/campaign317 --config Release --parallel 4
+# 运行 ctest 前确认 Release 目录已备齐 x86 运行库。
+$missing = @('msvcr100.dll', 'msvcr110.dll', 'msvcr120.dll', 'msvcp140.dll', 'vcruntime140.dll') |
+    Where-Object { -not (Test-Path "build/campaign317/Release/$_") }
+if ($missing) { throw "缺少 Win32 x86 DLL：$($missing -join ', ')" }
 ctest --test-dir build/campaign317 -C Release --output-on-failure
 cmake --install build/campaign317 --config Release --prefix build/NineLayers-Win32
 .\build\NineLayers-Win32\SpireCampaign.exe
@@ -39,7 +43,8 @@ $env:COCOS317_STAGE = (Resolve-Path build/qa32).Path
 
 - 根目录 CMake 工程从源码构建各层。只运行无窗口测试时加 `-DSPIRE_DESKTOP=OFF` 并使用新的构建目录，仍须提供包含 RapidJSON 的 SDK 头文件。
 - 正式构建把 `battle/logic/data` 复制进 `Release/Resources/data`，并装配 `Resources` 下的图片、字体和动画表。修改源数据后重新构建。请勿将个人配置和存档放进资源目录。
-- Windows 包保留全部 DLL 和资源。引擎依赖还会用到 VC++ 2010、2012、2013 x86 运行库。安装步骤会从本机 SysWOW64 复制存在的对应文件。
+- Win32 构建和打包使用同一份 DLL 清单。旧版 VC++ 2010、2012、2013 x86 运行库默认从 `%SystemRoot%/SysWOW64` 取用。若该目录缺少 DLL，可将可信的 x86 运行库放在同一目录，并在配置 CMake 时传入 `-DSPIRE_WIN32_LEGACY_CRT_DIR=实际目录`。构建准备和安装阶段都会检查缺失的 DLL 并报出路径。
+- 提交前检查安装目录是否包含 `SpireCampaign.exe`、DLL、`Resources/` 和引擎许可 `licenses/`。引擎许可从 `COCOS317_STAGE/licenses/` 安装。不同工具链构建的 EXE 或 DLL 哈希可能不同，验收时用实际提交包验证启动和游玩。
 - 选牌与联机回归可运行 `ctest --test-dir build/campaign317 -C Release --output-on-failure -R "card_offers|coop_battle_bridge|myspire_core|relay_local|campaign_win32"`。测试使用独立的内容目录，正式牌池不加载战斗契约测试卡。
 - 测试套件使用本机 TCP 端口 29555 和 29557。若需手动启动联调中继，可执行 `python server/spire_cloud_server.py --host 127.0.0.1 --port 27555 --health-port 27557`。进入大厅后可编辑服务器地址。
 - 当前分支的集成测试从根目录运行。[上游资料](docs/myspire/) 留作规则和协议参考，涉及原版 Cocos 4.0 的构建步骤仅适用于上游。
