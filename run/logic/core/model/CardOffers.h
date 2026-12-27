@@ -7,6 +7,12 @@ namespace spire::offers {
 // Both the campaign database and the public battle catalog use these fields.
 // This rule only applies to offered cards. Events and card effects can still
 // create special cards, curses and statuses.
+/*
+    eligible 检查职业、联机限制、牌型和稀有度是否符合候选条件。
+    -card          卡牌数据。
+    -hero          角色职业。
+    -multiplayer   当前是否为多人模式。
+*/
 template<class Definition>
 bool eligible(const Definition& card, std::string_view hero, bool multiplayer) {
     using Type = decltype(card.type);
@@ -19,6 +25,14 @@ bool eligible(const Definition& card, std::string_view hero, bool multiplayer) {
 
 // Preserve the original RNG draws for existing seeds. If random retries
 // run out, scan for an eligible unused card instead of repeating slot 0.
+/*
+    pickUnique 随机抽取未选过的牌，重试耗尽后顺序查找。
+    -pool      候选卡池。
+    -rng       本次使用的随机数流。
+    -seen      已选过的卡牌集合。
+    -allowed   判断卡牌能否入选的条件。
+    返回 没有合适的牌时返回 nullptr。
+*/
 template<class Definition, class Random, class Seen, class Allowed>
 const Definition* pickUnique(const std::vector<const Definition*>& pool, Random& rng,
                              Seen& seen, Allowed allowed) {

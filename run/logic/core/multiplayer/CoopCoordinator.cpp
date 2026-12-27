@@ -13,6 +13,12 @@ namespace spire {
 
 namespace {
 
+/*
+    rpsOutcome 比较两名玩家的出拳。
+    -a   第一名玩家的出拳。
+    -b   第二名玩家的出拳。
+    返回 第一名获胜返回正数，落败返回负数，平局或未出拳返回零。
+*/
 int rpsOutcome(RpsMove a, RpsMove b) noexcept {
     if (a == b || a == RpsMove::None || b == RpsMove::None) return 0;
     if ((a == RpsMove::Rock && b == RpsMove::Scissors) ||
@@ -41,6 +47,10 @@ std::uint64_t hashStr(std::uint64_t h, const std::string& s) noexcept {
 
 } // namespace
 
+/*
+    serializeCommandToJson 将玩家指令编码为 JSON。
+    -cmd   玩家提交的操作指令。
+*/
 std::string serializeCommandToJson(const GameCommand& cmd) {
     rapidjson::StringBuffer sb;
     rapidjson::Writer<rapidjson::StringBuffer> w(sb);
@@ -68,6 +78,11 @@ std::string serializeCommandToJson(const GameCommand& cmd) {
     return sb.GetString();
 }
 
+/*
+    deserializeCommandFromJson 解析收到的玩家指令。
+    -jsonText   待读取的 JSON 文本。
+    -outCmd     接收解析出的操作指令。
+*/
 bool deserializeCommandFromJson(const std::string& jsonText, GameCommand& outCmd) {
     rapidjson::Document doc;
     doc.Parse(jsonText.c_str());
@@ -97,6 +112,11 @@ bool deserializeCommandFromJson(const std::string& jsonText, GameCommand& outCmd
     return true;
 }
 
+/*
+    writeVisualEventsArray 写入联机表现事件数组。
+    -w        JSON 写入器。
+    -events   随快照发送的表现事件。
+*/
 static void writeVisualEventsArray(rapidjson::Writer<rapidjson::StringBuffer>& w,
                                    const std::vector<NetVisualEvent>& events) {
     w.StartArray();
@@ -119,6 +139,11 @@ static void writeVisualEventsArray(rapidjson::Writer<rapidjson::StringBuffer>& w
     w.EndArray();
 }
 
+/*
+    readVisualEventsArray 读取联机表现事件数组。
+    -arr         表现事件数组。
+    -outEvents   接收解析出的表现事件。
+*/
 static void readVisualEventsArray(const rapidjson::Value& arr, std::vector<NetVisualEvent>& outEvents) {
     outEvents.clear();
     if (!arr.IsArray()) return;
@@ -141,6 +166,10 @@ static void readVisualEventsArray(const rapidjson::Value& arr, std::vector<NetVi
     }
 }
 
+/*
+    serializeVisualEventsToJson 将表现事件编码为 JSON。
+    -events   随快照发送的表现事件。
+*/
 std::string serializeVisualEventsToJson(const std::vector<NetVisualEvent>& events) {
     rapidjson::StringBuffer sb;
     rapidjson::Writer<rapidjson::StringBuffer> w(sb);
@@ -148,6 +177,11 @@ std::string serializeVisualEventsToJson(const std::vector<NetVisualEvent>& event
     return sb.GetString();
 }
 
+/*
+    deserializeVisualEventsFromJson 解析表现事件列表。
+    -jsonText    待读取的 JSON 文本。
+    -outEvents   接收解析出的表现事件。
+*/
 bool deserializeVisualEventsFromJson(const std::string& jsonText, std::vector<NetVisualEvent>& outEvents) {
     rapidjson::Document doc;
     doc.Parse(jsonText.c_str());
@@ -156,6 +190,10 @@ bool deserializeVisualEventsFromJson(const std::string& jsonText, std::vector<Ne
     return true;
 }
 
+/*
+    serializeSnapshotEnvelopeToJson 将快照包编码为 JSON。
+    -env   主机发送的快照包。
+*/
 std::string serializeSnapshotEnvelopeToJson(const StateSnapshotEnvelope& env) {
     rapidjson::StringBuffer sb;
     rapidjson::Writer<rapidjson::StringBuffer> w(sb);
@@ -175,6 +213,11 @@ std::string serializeSnapshotEnvelopeToJson(const StateSnapshotEnvelope& env) {
     return sb.GetString();
 }
 
+/*
+    deserializeSnapshotEnvelopeFromJson 解析主机发送的快照包。
+    -jsonText   待读取的 JSON 文本。
+    -outEnv     接收解析出的快照包。
+*/
 bool deserializeSnapshotEnvelopeFromJson(const std::string& jsonText, StateSnapshotEnvelope& outEnv) {
     rapidjson::Document doc;
     doc.Parse(jsonText.c_str());
@@ -192,23 +235,47 @@ bool deserializeSnapshotEnvelopeFromJson(const std::string& jsonText, StateSnaps
     return !outEnv.stateJson.empty();
 }
 
+/*
+    clear 清空地图投票记录。
+*/
 void MapVoteSession::clear() {
     votes_.clear();
 }
 
+/*
+    clearVote 撤回指定玩家的地图投票。
+    -playerId   投票或操作的玩家 ID。
+*/
 void MapVoteSession::clearVote(PlayerId playerId) {
     votes_.erase(playerId.value());
 }
 
+/*
+    castVote 记录玩家选择的地图节点。
+    -playerId   投票或操作的玩家 ID。
+    -nodeId     要前往的地图节点 ID。
+*/
 void MapVoteSession::castVote(PlayerId playerId, MapNodeId nodeId) {
     votes_[playerId.value()] = nodeId;
 }
 
+/*
+    hasMajorityOrFull 检查已投票人数是否达到传入人数。
+    -livingOrConnectedCount   当前存活或在线人数。
+    返回 人数为正且投票数达到该人数时为 true。
+*/
 bool MapVoteSession::hasMajorityOrFull(int livingOrConnectedCount) const {
     if (livingOrConnectedCount <= 0) return false;
     return static_cast<int>(votes_.size()) >= livingOrConnectedCount;
 }
 
+/*
+    hasUnanimousChoice 检查参与者是否一致选择同一个可达节点。
+    -requiredPlayers       需要参与表决的玩家。
+    -reachableCandidates   当前可到达的节点。
+    -outChosen             接收一致选出的节点 ID。
+    返回 全员选择一致且节点可达时为 true。
+*/
 bool MapVoteSession::hasUnanimousChoice(const std::vector<PlayerId>& requiredPlayers,
                                         const std::vector<MapNodeId>& reachableCandidates,
                                         MapNodeId& outChosen) const {
@@ -231,6 +298,9 @@ bool MapVoteSession::hasUnanimousChoice(const std::vector<PlayerId>& requiredPla
     return common.isValid();
 }
 
+/*
+    hasDisagreement 判断玩家选择的路线是否有分歧。
+*/
 bool MapVoteSession::hasDisagreement() const {
     MapNodeId first = MapNodeId::invalid();
     for (const auto& kv : votes_) {
@@ -241,6 +311,11 @@ bool MapVoteSession::hasDisagreement() const {
     return false;
 }
 
+/*
+    resolveTarget 从可达节点中确定投票结果。
+    -reachableCandidates   当前可到达的节点。
+    -rng                   本次使用的随机数流。
+*/
 MapNodeId MapVoteSession::resolveTarget(const std::vector<MapNodeId>& reachableCandidates, RngStream& rng) const {
     if (reachableCandidates.empty()) return MapNodeId::invalid();
     std::unordered_map<std::uint32_t, int> counts;
@@ -265,6 +340,11 @@ MapNodeId MapVoteSession::resolveTarget(const std::vector<MapNodeId>& reachableC
     return tied[static_cast<std::size_t>(rng.nextInt(0, static_cast<int>(tied.size()) - 1))];
 }
 
+/*
+    begin 初始化宝箱遗物分配。
+    -players         参与分配的玩家。
+    -offeredRelics   可供选择的遗物。
+*/
 void TreasureRpsDraft::begin(const std::vector<PlayerId>& players, std::vector<std::string> offeredRelics) {
     players_ = players;
     relics_ = std::move(offeredRelics);
@@ -275,6 +355,13 @@ void TreasureRpsDraft::begin(const std::vector<PlayerId>& players, std::vector<s
     resolved_ = false;
 }
 
+/*
+    claimExclusiveRelic 尝试领取尚未被占用的遗物。
+    -playerId     投票或操作的玩家 ID。
+    -relicIndex   遗物下标。
+    -outRelicId   接收领取的遗物 ID。
+    返回 领取成功时为 true。
+*/
 bool TreasureRpsDraft::claimExclusiveRelic(PlayerId playerId, int relicIndex, std::string* outRelicId) {
     if (relicIndex < 0 || relicIndex >= static_cast<int>(relics_.size())) return false;
     if (std::find(players_.begin(), players_.end(), playerId) == players_.end()) return false;
@@ -289,28 +376,52 @@ bool TreasureRpsDraft::claimExclusiveRelic(PlayerId playerId, int relicIndex, st
     return true;
 }
 
+/*
+    hasPlayerClaimed 判断玩家是否已领取遗物。
+    -pid   目标玩家 ID。
+*/
 bool TreasureRpsDraft::hasPlayerClaimed(PlayerId pid) const {
     return awarded_.find(pid.value()) != awarded_.end();
 }
 
+/*
+    ownerOfSlot 查询指定位置的遗物归属。
+    -relicIndex   遗物下标。
+*/
 PlayerId TreasureRpsDraft::ownerOfSlot(int relicIndex) const {
     auto it = claimedBySlot_.find(relicIndex);
     return (it != claimedBySlot_.end()) ? it->second : PlayerId::invalid();
 }
 
+/*
+    claimedRelicOf 查询玩家已领取的遗物。
+    -pid   目标玩家 ID。
+*/
 std::string TreasureRpsDraft::claimedRelicOf(PlayerId pid) const {
     auto it = awarded_.find(pid.value());
     return (it != awarded_.end()) ? it->second : std::string();
 }
 
+/*
+    claimedCount 统计已领取遗物的玩家数。
+*/
 int TreasureRpsDraft::claimedCount() const {
     return static_cast<int>(awarded_.size());
 }
 
+/*
+    totalParticipants 统计参与遗物分配的人数。
+*/
 int TreasureRpsDraft::totalParticipants() const {
     return static_cast<int>(players_.size());
 }
 
+/*
+    pickRelic 记录玩家选择的遗物。
+    -playerId     投票或操作的玩家 ID。
+    -relicIndex   遗物下标。
+    返回 已结算、下标越界或玩家未参与时返回 false。
+*/
 bool TreasureRpsDraft::pickRelic(PlayerId playerId, int relicIndex) {
     if (resolved_ || relicIndex < 0 || relicIndex >= static_cast<int>(relics_.size())) return false;
     if (std::find(players_.begin(), players_.end(), playerId) == players_.end()) return false;
@@ -318,12 +429,21 @@ bool TreasureRpsDraft::pickRelic(PlayerId playerId, int relicIndex) {
     return true;
 }
 
+/*
+    submitRps 提交玩家的猜拳选择。
+    -playerId   投票或操作的玩家 ID。
+    -move       本次出拳。
+    返回 已经结算或未出拳时返回 false。
+*/
 bool TreasureRpsDraft::submitRps(PlayerId playerId, RpsMove move) {
     if (resolved_ || move == RpsMove::None) return false;
     rpsMoves_[playerId.value()] = move;
     return true;
 }
 
+/*
+    needsRpsTiebreak 判断遗物选择冲突是否需要猜拳。
+*/
 bool TreasureRpsDraft::needsRpsTiebreak() const {
     if (resolved_) return false;
     std::unordered_map<int, int> counts;
@@ -336,6 +456,12 @@ bool TreasureRpsDraft::needsRpsTiebreak() const {
     return false;
 }
 
+/*
+    tryResolve 尝试解决选择冲突并分配遗物。
+    -fallbackRelics   备选遗物列表。
+    -rng              本次使用的随机数流。
+    返回 分配完成时为 true，仍需等待时为 false。
+*/
 bool TreasureRpsDraft::tryResolve(const std::vector<std::string>& fallbackRelics, RngStream& rng) {
     if (resolved_) return true;
     if (players_.empty()) {
@@ -413,6 +539,13 @@ bool TreasureRpsDraft::tryResolve(const std::vector<std::string>& fallbackRelics
     return resolved_;
 }
 
+/*
+    apply 根据单局阶段和指令类型执行玩家操作。
+    -run               当前单局状态。
+    -cmd               玩家提交的操作指令。
+    -outRejectReason   可选输出，接收拒绝原因。
+    返回 操作被拒绝时返回 false。
+*/
 bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd, std::string* outRejectReason) {
     auto reject = [outRejectReason](const std::string& msg) -> bool {
         if (outRejectReason) *outRejectReason = msg;
@@ -723,6 +856,10 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd, std::string
     return reject("未知指令");
 }
 
+/*
+    computeRunStateHash 计算单局状态摘要，供联机比对。
+    -run   当前单局状态。
+*/
 std::uint64_t CommandDispatcher::computeRunStateHash(const RunState& run) {
     std::uint64_t h = 14695981039346656037ULL;
     h = hashU64(h, run.rng().masterSeed());

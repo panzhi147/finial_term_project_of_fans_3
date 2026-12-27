@@ -62,6 +62,11 @@ std::array<CardId, 3> Match::prizes() const
     return {};
 }
 
+/*
+    prizesFor 按角色职业和队伍人数筛选奖励牌。
+    -actor   领奖角色的实体 ID。
+    返回 三个卡牌定义 ID，角色无效或候选不足时空位为 0。
+*/
 std::array<CardId, 3> Match::prizesFor(EntityId actor) const
 {
     const auto index = playerIndex(actor);

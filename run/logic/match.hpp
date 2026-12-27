@@ -51,6 +51,10 @@ public:
 	const std::vector<Command> &history() const { return history_; }
 	const std::string &error() const { return error_; }
 	Page page() const;
+	/*
+	    stage 读取当前路线进度。
+	    返回 当前楼层编号。
+	*/
 	int stage() const { return run_.stage(); }
 
 	// 最近一次成功结算的结果。整局胜负以进入 Result 页为准。
@@ -81,6 +85,11 @@ public:
 	*/
 	std::array<battle::CardId, 3> prizes() const;
     // 多人领奖须按领奖者查询。无效角色或候选不足时，对应位置为 0。
+    /*
+        prizesFor 按角色职业和队伍人数筛选奖励牌。
+        -actor   领奖角色的实体 ID。
+        返回 三个卡牌定义 ID，角色无效或候选不足时空位为 0。
+    */
     std::array<battle::CardId, 3> prizesFor(battle::EntityId actor) const;
 
 	// 战斗接入

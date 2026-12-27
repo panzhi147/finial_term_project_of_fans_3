@@ -27,9 +27,28 @@ struct SpireMap {
     std::string actBossId = "slime_boss";
     int actNumber = 1;
 
+    /*
+        findNode 根据节点 ID 查找地图节点。
+        -id   节点 ID。
+        返回 节点不存在时返回 nullptr。
+    */
     const MapNode* findNode(MapNodeId id) const;
+    /*
+        findNode 根据节点 ID 查找地图节点。
+        -id   节点 ID。
+        返回 节点不存在时返回 nullptr。
+    */
     MapNode* findNode(MapNodeId id);
+    /*
+        nodesOnFloor 列出指定楼层的地图节点。
+        -floor   所在楼层。
+    */
     std::vector<const MapNode*> nodesOnFloor(int floor) const;
+    /*
+        reachableNextNodes 查询从当前位置可以前往的节点。
+        -currentNodeId   当前所在节点 ID。
+        返回 可到达的节点 ID 列表。
+    */
     std::vector<MapNodeId> reachableNextNodes(MapNodeId currentNodeId) const;
 };
 
@@ -38,7 +57,16 @@ struct SpireMap {
  */
 class MapGenerator {
 public:
+    /*
+        generateAct 生成指定幕的地图和连线。
+        -actNumber   要生成的幕数。
+        -rng         本次使用的随机数流。
+    */
     static SpireMap generateAct(int actNumber, RngStream& rng);
+    /*
+        generateAct1 生成第一幕地图。
+        -rng   本次使用的随机数流。
+    */
     static SpireMap generateAct1(RngStream& rng);
 };
 

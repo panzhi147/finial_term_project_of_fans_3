@@ -8,10 +8,23 @@
 
 namespace spire {
 
+/*
+    rollCardRewardChoices 从卡池抽取奖励候选牌。
+    -run             当前单局状态。
+    -count           数量。
+    -guaranteeRare   是否要求稀有牌。
+*/
 std::vector<CardInstance> RewardGenerator::rollCardRewardChoices(RunState& run, int count, bool guaranteeRare) {
     return rollCardRewardChoicesForPlayer(run, run.localPlayerId(), count, guaranteeRare);
 }
 
+/*
+    rollCardRewardChoicesForPlayer 从卡池抽取奖励候选牌。
+    -run             当前单局状态。
+    -pid             目标玩家 ID。
+    -count           数量。
+    -guaranteeRare   是否要求稀有牌。
+*/
 std::vector<CardInstance> RewardGenerator::rollCardRewardChoicesForPlayer(RunState& run, PlayerId pid, int count, bool guaranteeRare) {
     const auto& db = ContentDatabase::instance();
     auto& rng = run.rng().stream(RngChannel::Card);
@@ -74,10 +87,23 @@ std::vector<CardInstance> RewardGenerator::rollCardRewardChoicesForPlayer(RunSta
     return out;
 }
 
+/*
+    generateCombatRewards 根据战斗类型生成战后奖励。
+    -run       当前单局状态。
+    -isElite   是否为精英战。
+    -isBoss    是否为首领战。
+*/
 CombatRewards RewardGenerator::generateCombatRewards(RunState& run, bool isElite, bool isBoss) {
     return generateCombatRewardsForPlayer(run, run.localPlayerId(), isElite, isBoss);
 }
 
+/*
+    generateCombatRewardsForPlayer 根据战斗类型生成战后奖励。
+    -run       当前单局状态。
+    -pid       目标玩家 ID。
+    -isElite   是否为精英战。
+    -isBoss    是否为首领战。
+*/
 CombatRewards RewardGenerator::generateCombatRewardsForPlayer(RunState& run, PlayerId pid, bool isElite, bool isBoss) {
     CombatRewards rw;
     auto& rng = run.rng().stream(RngChannel::Relic);
@@ -129,6 +155,10 @@ CombatRewards RewardGenerator::generateCombatRewardsForPlayer(RunState& run, Pla
     return rw;
 }
 
+/*
+    generateTreasureRewards 生成宝箱奖励。
+    -run   当前单局状态。
+*/
 CombatRewards RewardGenerator::generateTreasureRewards(RunState& run) {
     CombatRewards rw;
     rw.gold = run.rng().stream(RngChannel::Relic).nextInt(24, 55);

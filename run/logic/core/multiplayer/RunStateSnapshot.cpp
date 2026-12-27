@@ -475,6 +475,10 @@ void readU32StrMap(const rapidjson::Value& arr, std::unordered_map<std::uint32_t
 
 } // namespace
 
+/*
+    serializeMapJson 单独编码地图结构，供地图变更时同步。
+    -map   要发送的地图。
+*/
 std::string RunStateSnapshot::serializeMapJson(const SpireMap& map) {
     rapidjson::StringBuffer sb;
     JsonWriter w(sb);
@@ -504,6 +508,12 @@ std::string RunStateSnapshot::serializeMapJson(const SpireMap& map) {
     return sb.GetString();
 }
 
+/*
+    deserializeMapJson 解析地图结构。
+    -jsonText   待读取的 JSON 文本。
+    -outMap     接收解析后的地图。
+    返回 解析成功时为 true。
+*/
 bool RunStateSnapshot::deserializeMapJson(const std::string& jsonText, SpireMap& outMap) {
     rapidjson::Document doc;
     doc.Parse(jsonText.c_str());
@@ -535,6 +545,10 @@ bool RunStateSnapshot::deserializeMapJson(const std::string& jsonText, SpireMap&
     return true;
 }
 
+/*
+    serializeStateJson 将联机单局状态编码为 JSON。
+    -run   当前单局状态。
+*/
 std::string RunStateSnapshot::serializeStateJson(const RunState& run) {
     rapidjson::StringBuffer sb;
     JsonWriter w(sb);
@@ -746,6 +760,12 @@ std::string RunStateSnapshot::serializeStateJson(const RunState& run) {
     return sb.GetString();
 }
 
+/*
+    applySnapshot 用主机快照更新本机状态。
+    -run   当前单局状态。
+    -env   主机发送的快照包。
+    返回 应用成功时为 true。
+*/
 bool RunStateSnapshot::applySnapshot(RunState& run, const StateSnapshotEnvelope& env) {
     if (env.stateJson.empty()) return false;
     rapidjson::Document doc;

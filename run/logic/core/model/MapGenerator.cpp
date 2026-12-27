@@ -5,6 +5,11 @@
 
 namespace spire {
 
+/*
+    findNode 根据节点 ID 查找地图节点。
+    -id   节点 ID。
+    返回 节点不存在时返回 nullptr。
+*/
 const MapNode* SpireMap::findNode(MapNodeId id) const {
     for (const auto& n : nodes) {
         if (n.id == id) return &n;
@@ -12,6 +17,11 @@ const MapNode* SpireMap::findNode(MapNodeId id) const {
     return nullptr;
 }
 
+/*
+    findNode 根据节点 ID 查找地图节点。
+    -id   节点 ID。
+    返回 节点不存在时返回 nullptr。
+*/
 MapNode* SpireMap::findNode(MapNodeId id) {
     for (auto& n : nodes) {
         if (n.id == id) return &n;
@@ -19,6 +29,10 @@ MapNode* SpireMap::findNode(MapNodeId id) {
     return nullptr;
 }
 
+/*
+    nodesOnFloor 列出指定楼层的地图节点。
+    -floor   所在楼层。
+*/
 std::vector<const MapNode*> SpireMap::nodesOnFloor(int floor) const {
     std::vector<const MapNode*> out;
     for (const auto& n : nodes) {
@@ -27,6 +41,11 @@ std::vector<const MapNode*> SpireMap::nodesOnFloor(int floor) const {
     return out;
 }
 
+/*
+    reachableNextNodes 查询从当前位置可以前往的节点。
+    -currentNodeId   当前所在节点 ID。
+    返回 可到达的节点 ID 列表。
+*/
 std::vector<MapNodeId> SpireMap::reachableNextNodes(MapNodeId currentNodeId) const {
     if (!currentNodeId.isValid()) {
         std::vector<MapNodeId> startNodes;
@@ -55,10 +74,19 @@ bool wouldCross(const std::vector<std::vector<int>>& edges, int colA, int colB) 
 
 } // namespace
 
+/*
+    generateAct1 生成第一幕地图。
+    -rng   本次使用的随机数流。
+*/
 SpireMap MapGenerator::generateAct1(RngStream& rng) {
     return generateAct(1, rng);
 }
 
+/*
+    generateAct 生成指定幕的地图和连线。
+    -actNumber   要生成的幕数。
+    -rng         本次使用的随机数流。
+*/
 SpireMap MapGenerator::generateAct(int actNumber, RngStream& rng) {
     SpireMap map;
     map.actNumber = std::clamp(actNumber, 1, 3);

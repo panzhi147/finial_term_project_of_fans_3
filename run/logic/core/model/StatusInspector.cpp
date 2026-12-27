@@ -63,6 +63,13 @@ void collectPowerLists(const PowerCollection& powers,
 
 } // namespace
 
+/*
+    describePower 生成状态效果的文字说明。
+    -id              状态效果 ID。
+    -amount          状态层数。
+    -ownerIsPlayer   状态持有者是否为玩家。
+    -player          用于计算或展示的玩家数据。
+*/
 std::string StatusInspector::describePower(PowerId id, int amount, bool ownerIsPlayer, const Player& player) {
     switch (id) {
         case PowerId::Strength:
@@ -199,6 +206,11 @@ std::string StatusInspector::describePower(PowerId id, int amount, bool ownerIsP
     return "特殊战斗状态。";
 }
 
+/*
+    describeMonsterIntent 计算怪物意图并生成展示信息。
+    -monster   要查看的怪物。
+    -player    用于计算或展示的玩家数据。
+*/
 MonsterIntentSummary StatusInspector::describeMonsterIntent(const Monster& monster, const Player& player) {
     const auto& in = monster.intent;
     MonsterIntentSummary res;
@@ -274,6 +286,10 @@ MonsterIntentSummary StatusInspector::describeMonsterIntent(const Monster& monst
     return res;
 }
 
+/*
+    inspectPlayer 汇总玩家的状态提示信息。
+    -player   用于计算或展示的玩家数据。
+*/
 CombatantTooltipData StatusInspector::inspectPlayer(const Player& player) {
     CombatantTooltipData data;
     data.isMonster = false;
@@ -293,6 +309,11 @@ CombatantTooltipData StatusInspector::inspectPlayer(const Player& player) {
     return data;
 }
 
+/*
+    inspectMonster 汇总怪物的状态提示信息。
+    -monster   要查看的怪物。
+    -player    用于计算或展示的玩家数据。
+*/
 CombatantTooltipData StatusInspector::inspectMonster(const Monster& monster, const Player& player) {
     CombatantTooltipData data;
     data.isMonster = true;

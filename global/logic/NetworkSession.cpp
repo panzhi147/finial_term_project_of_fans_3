@@ -3,6 +3,9 @@
 #include "run/logic/core/multiplayer/RunStateSnapshot.h"
 
 namespace spire {
+/*
+    endNetworkSession 关闭联机会话并返回主菜单。
+*/
 void GameSession::endNetworkSession() {
     if (netTransport_) {
         netTransport_->shutdown();
@@ -20,6 +23,11 @@ void GameSession::endNetworkSession() {
     run_.setPhase(RunPhase::MainMenu);
 }
 
+/*
+    beginNetworkSession 按联机成员信息启动冒险。
+    -seed      本局随机种子。
+    -members   联机队伍的成员信息。
+*/
 void GameSession::beginNetworkSession(std::uint64_t seed, const std::vector<CoopMemberSlot>& members) {
     const SessionMode mode = netTransport_->mode();
     const PlayerId localId = netTransport_->localPlayerId();
@@ -38,6 +46,10 @@ void GameSession::beginNetworkSession(std::uint64_t seed, const std::vector<Coop
     }
 }
 
+/*
+    processNetworkCommands 处理联机请求和快照，跳过过期状态。
+    返回 本轮有操作或快照生效时为 true。
+*/
 bool GameSession::processNetworkCommands() {
     const auto previousNotice = coopNoticeSeq_;
     const RunPhase startPhase = run_.phase();
