@@ -1,4 +1,5 @@
 #include "run/interaction/RoomActions.h"
+#include <algorithm>
 #include "run/rendering/scenes/ShopScene.h"
 #include "core/model/ContentDatabase.h"
 #include "run/logic/core/model/ShopModel.h"
@@ -63,7 +64,7 @@ bool ShopScene::init() {
                 std::string txt = "独立商店 · ";
                 for (const Player* p : run.partyPlayers()) {
                     if (!p) continue;
-                    txt += p->name() + (run.isPlayerRoomReady(p->uid) ? "[已准备] " : "[逛店] ");
+                    txt += p->name() + (run.offline(p->uid) ? "[离线] " : run.isPlayerRoomReady(p->uid) ? "[已准备] " : "[逛店] ");
                 }
                 coopStatusLbl->setString(txt);
             }
@@ -78,10 +79,52 @@ bool ShopScene::init() {
     }
 
     rebuildShelf();
+    bindHover();
     return true;
 }
 
+void ShopScene::onExit() {
+    showDetails(-1);
+    Scene::onExit();
+}
+
+void ShopScene::showDetails(int index) {
+    if (index == hovered_) return;
+    hovered_ = index;
+    if (details_) {
+        details_->removeFromParent();
+        details_ = nullptr;
+    }
+    if (index < 0) return;
+    const auto& item = products_.at(index);
+    constexpr float width = 314.f;
+    auto* body = UiTheme::makeLabel(item.effect, 18.f, theme::kCreamText, TextHAlignment::LEFT, width - 36);
+    const float height = std::clamp(body->getContentSize().height + 96.f, 142.f, 350.f);
+    auto* panel = UiTheme::makePanel({width, height});
+    panel->setName("ShopDetails");
+    // Scale9Sprite and labels have no touch listeners.
+    const float right = item.bounds.getMaxX() + 12;
+    const float left = right + width <= theme::kDesignW - 10 ? right : item.bounds.getMinX() - width - 12;
+    panel->setPosition({std::clamp(left, 10.f, theme::kDesignW - width - 10) + width/2,
+                        std::clamp(item.bounds.getMidY(), height/2 + 10, theme::kDesignH - height/2 - 10)});
+    addChild(panel, 15);
+    details_ = panel;
+    auto label = [panel](Label* text, float y, float h) {
+        text->setDimensions(278.f, h);
+        text->setOverflow(Label::Overflow::SHRINK);
+        text->setAnchorPoint({0,1});
+        text->setHorizontalAlignment(TextHAlignment::LEFT);
+        text->setPosition({18,y});
+        panel->addChild(text, 1);
+    };
+    label(UiTheme::makeLabel(item.name, 21, theme::kGoldText), height-14, 28);
+    label(UiTheme::makeLabel(item.category, 16, theme::kBlueText), height-45, 24);
+    label(body, height-76, height-90);
+}
+
 void ShopScene::rebuildShelf() {
+    showDetails(-1);
+    products_.clear();
     shelfLayer_->removeAllChildren();
     auto& run = SceneNavigator::instance().run();
     auto& shop = run.localShop();
@@ -101,6 +144,11 @@ void ShopScene::rebuildShelf() {
             continue;
         }
         auto* cn = CardNode::create(sc.card, -1, -1, run.localPlayer().gold >= sc.price);
+        const auto& card = sc.card;
+        std::string cost = card.isXCost() ? "X" : std::to_string(card.cost());
+        std::string meta = std::string(cardTypeNameCn(card.def()->type)) + "  ·  " + cost + " 能量";
+        if (card.starCost() > 0) meta += "  ·  " + std::to_string(card.starCost()) + " 星辰";
+        products_.push_back({Rect(x-64,y-111,128,201), card.displayName(), meta, card.formatDescription()});
         cn->setScale(cardScale);
         cn->setPosition(Vec2(x, y));
         shelfLayer_->addChild(cn, 1);
@@ -138,6 +186,7 @@ void ShopScene::rebuildShelf() {
 
         auto* btn = ui::Button::create(icon, icon);
         btn->setPosition(Vec2(x, y));
+        if (rdef) products_.push_back({Rect(x-58,y-78,116,110), rdef->name, "遗物  ·  获得后生效", rdef->desc});
         btn->setScale(1.05f);
         btn->addClickEventListener([this, &run, &shop, i, rdef](Ref*) { buyRelic(run, shop, i, rdef); });
         shelfLayer_->addChild(btn, 2);
@@ -167,6 +216,12 @@ void ShopScene::rebuildShelf() {
 
         auto* btn = ui::Button::create(icon, icon);
         btn->setPosition(Vec2(x, y));
+        if (pdef) {
+            const char* use = pdef->target == TargetType::None ? "满足条件时自动触发" :
+                              pdef->target == TargetType::SingleEnemy ? "战斗中选择敌人" :
+                              pdef->id == "blood_potion" ? "使用后回复生命" : "战斗中对自己使用";
+            products_.push_back({Rect(x-51,y-78,102,110), pdef->name, std::string("药水  ·  ") + use, pdef->desc});
+        }
         btn->setScale(0.95f);
         btn->addClickEventListener([this, &run, &shop, i, pdef](Ref*) { buyPotion(run, shop, i, pdef); });
         shelfLayer_->addChild(btn, 2);

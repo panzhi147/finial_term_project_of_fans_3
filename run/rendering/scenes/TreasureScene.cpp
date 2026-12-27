@@ -159,7 +159,8 @@ bool TreasureScene::init() {
                 if (!p) continue;
                 if (!roster.empty()) roster += "   |   ";
                 roster += p->name();
-                if (run.isPlayerRoomReady(p->uid)) roster += " [已准备]";
+                if (run.offline(p->uid)) roster += " [离线]";
+                else if (run.isPlayerRoomReady(p->uid)) roster += " [已准备]";
                 else if (draft.hasPlayerClaimed(p->uid)) roster += " [已选遗物]";
                 else roster += " [选择中]";
             }

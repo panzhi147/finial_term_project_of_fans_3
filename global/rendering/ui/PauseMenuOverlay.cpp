@@ -112,11 +112,13 @@ bool PauseMenuOverlay::init(bool inRunMode, std::function<void()> onClosed) {
         addChild(saveQuitBtn, 3);
         rowY -= 56.0f;
 
-        auto* abandonBtn = UiTheme::makeButton("放弃本次冒险", Size(360.0f, 42.0f), [this]() { confirmAbandon(); }, false, 17.5f);
-        abandonBtn->setPosition(Vec2(theme::kDesignW * 0.5f, rowY));
-        addChild(abandonBtn, 3);
-        abandonLabel_ = dynamic_cast<Label*>(abandonBtn->getChildByName("btn_label"));
-        rowY -= 54.0f;
+        if (!isCoop || SceneNavigator::instance().run().sessionMode() == SessionMode::CoopHost) {
+            auto* abandonBtn = UiTheme::makeButton(isCoop ? "放弃全队冒险" : "放弃本次冒险", Size(360.0f, 42.0f), [this]() { confirmAbandon(); }, false, 17.5f);
+            abandonBtn->setPosition(Vec2(theme::kDesignW * 0.5f, rowY));
+            addChild(abandonBtn, 3);
+            abandonLabel_ = dynamic_cast<Label*>(abandonBtn->getChildByName("btn_label"));
+            rowY -= 54.0f;
+        }
     } else {
         auto* closeBtn = UiTheme::makeButton("保存并关闭", Size(260.0f, 48.0f), [this]() {
             closeSelf();

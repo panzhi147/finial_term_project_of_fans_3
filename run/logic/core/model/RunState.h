@@ -382,6 +382,10 @@ public:
         -ready   是否已准备好。
     */
     void setPlayerRoomReady(PlayerId pid, bool ready = true);
+    bool offline(PlayerId id) const { return offlinePlayers_.count(id.value()) != 0; }
+    bool reconcileMembers(const std::vector<CoopMemberSlot>& members);
+    void checkMapVotes();
+    void checkRoomReady();
     /*
         isPlayerRoomReady 判断玩家在本房间是否已准备。
         -pid   目标玩家 ID。
@@ -752,6 +756,7 @@ private:
     TreasureRpsDraft treasureDraft_;
     std::unique_ptr<IMultiplayerTransport> transport_;
 
+    std::unordered_set<std::uint32_t> offlinePlayers_;
     std::unordered_set<std::uint32_t> roomReadyPlayers_;
     std::unordered_set<std::uint32_t> restActionTakenByPlayer_;
     std::unordered_set<std::uint32_t> eventResolvedByPlayer_;

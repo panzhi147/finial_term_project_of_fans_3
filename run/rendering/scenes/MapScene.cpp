@@ -80,7 +80,7 @@ bool MapScene::init() {
                 for (const Player* p : run.partyPlayers()) {
                     if (!p) continue;
                     auto it = votes.find(p->uid.value());
-                    std::string targetTxt = "未选择";
+                    std::string targetTxt = run.offline(p->uid) ? "离线" : "未选择";
                     if (it != votes.end() && it->second.isValid()) {
                         if (const MapNode* mn = run.map().findNode(it->second)) {
                             targetTxt = roomTypeNameCn(mn->type);

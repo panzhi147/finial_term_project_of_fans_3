@@ -221,7 +221,7 @@ void CombatEngine::beginPlayerTurn() {
             s.turnForcedEnded = false;
             continue;
         }
-        livingIds.push_back(p.uid);
+        if (!s.offline) livingIds.push_back(p.uid);
         s.discardedThisTurn = false;
         s.turnEnded = false;
         s.turnForcedEnded = false;
@@ -1545,6 +1545,33 @@ void CombatEngine::onAllEnemiesFinishedTurn() {
     fsm_.transitionTo(CombatPhase::PlayerTurnStart);
 }
 
+// Keep disconnected heroes in combat, but never wait for their input.
+void CombatEngine::updateParticipation(const std::vector<PlayerId>& offline) {
+    std::vector<PlayerId> required;
+    for (auto& slot : slots_) {
+        const auto id = slot.player->uid;
+        slot.offline = std::find(offline.begin(), offline.end(), id) != offline.end();
+        if (!slot.offline && slot.player->isAlive()) required.push_back(id);
+    }
+    turnBarrier_.reset(required);
+    for (const auto& slot : slots_)
+        if (slot.turnEnded) turnBarrier_.setPlayerReady(slot.player->uid, true);
+
+    for (auto id : offline) {
+        if (!hasPendingCardChoice(id)) continue;
+        const auto& choice = pendingCardChoiceOf(id);
+        std::vector<CardInstanceId> picks;
+        for (int i = 0; i < choice.minPick; ++i) picks.push_back(choice.candidates.at(i).uid);
+        resolvePendingCardChoiceAs(id, picks);
+    }
+    flushActions();
+    if (phase() == CombatPhase::PlayerInput && !hasAnyPendingCardChoice() &&
+        actions_.isIdle() && turnBarrier_.allLivingReady()) {
+        fsm_.transitionTo(CombatPhase::PlayerTurnEnd);
+        flushActions();
+    }
+}
+
 void CombatEngine::flushActions() {
     std::size_t steps = 0;
     while (!actions_.isIdle() && phase() != CombatPhase::WaitingForCardChoice && !isCombatOver() && steps < 4096) {
@@ -1962,7 +1989,8 @@ void CombatEngine::beginCardChoice(CardChoicePurpose purpose, PickRange range, c
     const int available = static_cast<int>(candidates.size());
     // Preserve the forced-all rule only when the lower bound consumes every candidate.
     // With [0, N] even a single candidate must still be optional.
-    if (available <= range.minPick) {
+    if (available <= range.minPick || s->offline) {
+        if (s->offline && available > range.minPick) candidates.resize(range.minPick);
         std::vector<CardInstanceId> autoIds;
         autoIds.reserve(candidates.size());
         for (const auto& c : candidates) autoIds.push_back(c.uid);

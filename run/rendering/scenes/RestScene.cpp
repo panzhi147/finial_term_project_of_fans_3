@@ -118,7 +118,8 @@ bool RestScene::init() {
                     if (!p) continue;
                     if (!txt.empty()) txt += "   |   ";
                     txt += p->name() + " " + std::to_string(p->hp()) + "/" + std::to_string(p->maxHp());
-                    if (run.isPlayerRoomReady(p->uid)) txt += " [已准备]";
+                    if (run.offline(p->uid)) txt += " [离线]";
+                    else if (run.isPlayerRoomReady(p->uid)) txt += " [已准备]";
                     else if (run.hasPlayerTakenRestAction(p->uid)) txt += " [已休整]";
                     else txt += " [休整中]";
                 }

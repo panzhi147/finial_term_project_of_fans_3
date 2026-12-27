@@ -76,7 +76,7 @@ bool NeowScene::init() {
                 if (!p) continue;
                 if (!roster.empty()) roster += "   |   ";
                 const bool done = run.hasPlayerResolvedEvent(p->uid) || run.isPlayerRoomReady(p->uid);
-                roster += p->name() + (done ? " [已选]" : " [选择中]");
+                roster += p->name() + (run.offline(p->uid) ? " [离线]" : done ? " [已选]" : " [选择中]");
             }
             coopRosterLbl->setString(roster);
         }

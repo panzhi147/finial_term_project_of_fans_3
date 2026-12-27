@@ -604,6 +604,7 @@ std::string RunStateSnapshot::serializeStateJson(const RunState& run) {
     w.EndArray();
 
     // Per-player room/event/rest/pity/rewards/shops
+    w.Key("offline"); writeU32Set(w, run.offlinePlayers_);
     w.Key("rr"); writeU32Set(w, run.roomReadyPlayers_);
     w.Key("restSet"); writeU32Set(w, run.restActionTakenByPlayer_);
     w.Key("evSet"); writeU32Set(w, run.eventResolvedByPlayer_);
@@ -842,6 +843,8 @@ bool RunStateSnapshot::applySnapshot(RunState& run, const StateSnapshotEnvelope&
     }
 
     // Per-player coop maps/sets
+    run.offlinePlayers_.clear();
+    if (doc.HasMember("offline")) readU32Set(doc["offline"], run.offlinePlayers_);
     if (doc.HasMember("rr")) readU32Set(doc["rr"], run.roomReadyPlayers_);
     if (doc.HasMember("restSet")) readU32Set(doc["restSet"], run.restActionTakenByPlayer_);
     if (doc.HasMember("evSet")) readU32Set(doc["evSet"], run.eventResolvedByPlayer_);
@@ -969,6 +972,7 @@ bool RunStateSnapshot::applySnapshot(RunState& run, const StateSnapshotEnvelope&
                 PlayerCombatSlot slot;
                 const PlayerId slotPid(sv.HasMember("pid") && sv["pid"].IsUint() ? sv["pid"].GetUint() : 1U);
                 slot.player = run.findPlayerById(slotPid);
+                slot.offline = run.offline(slotPid);
                 if (!slot.player) slot.player = &run.player_;
                 if (sv.HasMember("draw")) readCardArray(sv["draw"], slot.drawPile);
                 if (sv.HasMember("hand")) readCardArray(sv["hand"], slot.hand);

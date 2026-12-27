@@ -36,6 +36,22 @@ void SceneNavigator::showCoopDisconnectModal(const std::string& reason) {
     okBtn->setPosition(Vec2(640.0f, 294.0f));
     ov->addChild(okBtn, 2);
 
+    if (netTransport_ && netTransport_->canReconnect()) {
+        okBtn->setPositionX(756);
+        auto* retry = UiTheme::makeButton("重新连接", Size(200, 46), [this, ov, msg]() {
+            std::string error;
+            if (!netTransport_ || !netTransport_->reconnect(&error)) {
+                msg->setString(error.empty() ? "无法重连，请返回主菜单" : error);
+                return;
+            }
+            coopDisconnectHandled_ = false;
+            clearCoopVisualEvents();
+            ov->removeFromParent();
+            pushLocalCoopNotice("连接已恢复，正在同步队伍状态");
+        }, true, 18.5f);
+        retry->setPosition(Vec2(530, 294));
+        ov->addChild(retry, 2);
+    }
     scene->addChild(ov, 120);
 }
 

@@ -94,10 +94,35 @@ endforeach()
 add_library(campaign_ui STATIC application/scenes/SceneNavigator.cpp ${ui_objects})
 target_link_libraries(campaign_ui PUBLIC desktop_headers)
 file(GLOB dlls "${runtime}/*.dll")
+set(SPIRE_WIN32_LEGACY_CRT_DIR "$ENV{SystemRoot}/SysWOW64" CACHE PATH
+  "Directory containing the x86 Visual C++ 2010, 2012 and 2013 runtime DLLs")
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+include(InstallRequiredSystemLibraries)
+set(legacy_crt)
+foreach(v IN ITEMS 100 110 120)
+  list(APPEND legacy_crt "${SPIRE_WIN32_LEGACY_CRT_DIR}/msvcr${v}.dll")
+endforeach()
+
+# 测试与安装共用运行库清单。缺库时报告名称和查找路径。
+set(win32_dlls ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} ${legacy_crt} ${dlls})
+foreach(name IN ITEMS OpenAL32.dll glew32.dll iconv.dll libcocos2d.dll libcrypto-1_1.dll
+    libcurl.dll libmpg123.dll libogg.dll libssl-1_1.dll libvorbis.dll libvorbisfile.dll
+    sqlite3.dll websockets.dll zlib1.dll)
+  list(APPEND win32_dlls "${runtime}/${name}")
+endforeach()
+foreach(name IN ITEMS vcruntime140.dll msvcp140.dll concrt140.dll)
+  if(EXISTS "${runtime}/${name}")
+    list(APPEND win32_dlls "${runtime}/${name}")
+  elseif(NOT CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS MATCHES "[/\\]${name}(;|$)")
+    message(FATAL_ERROR "Missing Win32 runtime ${name}. Install the MSVC x86 redistributable build files or supply it in ${runtime}.")
+  endif()
+endforeach()
+list(REMOVE_DUPLICATES win32_dlls)
 set(out "${CMAKE_BINARY_DIR}/Release")
 add_custom_target(stage_assets
+  COMMAND ${CMAKE_COMMAND} "-Ddlls=${win32_dlls}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckWin32Runtime.cmake"
   COMMAND ${CMAKE_COMMAND} -E make_directory "${out}"
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${dlls} "${out}"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${win32_dlls} "${out}"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Resources" "${out}/Resources"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${tables}" "${out}/Resources/data"
   VERBATIM)
@@ -119,15 +144,11 @@ if(SPIRE_BUILD_TESTS)
   add_dependencies(qa_win32 stage_assets)
   add_test(NAME qa_input COMMAND qa_win32 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
+install(CODE "set(dlls [==[${win32_dlls}]==])
+include([==[${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckWin32Runtime.cmake]==])")
 install(TARGETS SpireCampaign RUNTIME DESTINATION .)
-install(FILES ${dlls} DESTINATION .)
+install(FILES ${win32_dlls} DESTINATION .)
 install(FILES docs/WIN32-PLAY.md DESTINATION .)
 install(DIRECTORY Resources DESTINATION .)
 install(DIRECTORY "${tables}" DESTINATION Resources)
 install(DIRECTORY "${sdk}/licenses" DESTINATION . OPTIONAL)
-set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
-include(InstallRequiredSystemLibraries)
-file(TO_CMAKE_PATH "$ENV{SystemRoot}" winroot)
-foreach(v IN ITEMS 100 110 120)
-  install(FILES "${winroot}/SysWOW64/msvcr${v}.dll" DESTINATION . OPTIONAL)
-endforeach()

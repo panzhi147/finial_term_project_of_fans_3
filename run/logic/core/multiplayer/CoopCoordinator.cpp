@@ -551,6 +551,9 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd, std::string
         if (outRejectReason) *outRejectReason = msg;
         return false;
     };
+    if (run.isMultiplayer() && run.offline(cmd.actorId)) return reject("玩家已离线");
+    if (run.isMultiplayer() && cmd.type == CoopCommandType::AbandonRun &&
+        cmd.actorId != run.player().uid) return reject("只有房主可放弃全队冒险");
     switch (cmd.type) {
         case CoopCommandType::PlayCard: {
             auto* ce = run.combat();
@@ -616,17 +619,7 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd, std::string
                 return true;
             }
             run.mapVote().castVote(cmd.actorId, cmd.mapNodeId);
-            if (run.isMultiplayer() && run.phase() == RunPhase::MapScreen) {
-                std::vector<PlayerId> required;
-                for (Player* p : run.partyPlayers()) {
-                    if (p) required.push_back(p->uid);
-                }
-                const auto reachable = run.map().reachableNextNodes(run.currentNodeId());
-                MapNodeId chosen;
-                if (run.mapVote().hasUnanimousChoice(required, reachable, chosen)) {
-                    run.enterMapNode(chosen);
-                }
-            }
+            if (run.isMultiplayer()) run.checkMapVotes();
             return true;
         }
         case CoopCommandType::EnterMapNode: {
@@ -838,13 +831,7 @@ bool CommandDispatcher::apply(RunState& run, const GameCommand& cmd, std::string
                 if (ce->isCombatOver()) run.finishCombat(ce->isVictory());
             }
             run.setPlayerRoomReady(cmd.actorId, cmd.readyFlag);
-            if (run.allPlayersRoomReady()) {
-                if (run.phase() == RunPhase::NeowBlessing) {
-                    run.completeNeowAndOpenMap();
-                } else {
-                    run.completeNonCombatRoomAndOpenMap();
-                }
-            }
+            run.checkRoomReady();
             return true;
         }
         case CoopCommandType::AbandonRun: {

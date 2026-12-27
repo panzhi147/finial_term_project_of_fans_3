@@ -13,6 +13,29 @@ USING_NS_CC;
 
 namespace spire {
 
+void ShopScene::bindHover() {
+    auto* mouse = EventListenerMouse::create();
+    mouse->onMouseMove = [this](EventMouse* e) {
+        auto& nav = SceneNavigator::instance();
+        if (nav.isSceneTransitioning() || !nav.settings().showHoverTooltip ||
+            getChildByName("pause_overlay") || getChildByName("coop_disconnect_overlay")) {
+            showDetails(-1);
+            return;
+        }
+        const auto point = shelfLayer_->convertToNodeSpace({e->getCursorX(), e->getCursorY()});
+        for (int i = 0; i < static_cast<int>(products_.size()); ++i) {
+            if (products_[i].bounds.containsPoint(point)) {
+                showDetails(i);
+                return;
+            }
+        }
+        showDetails(-1);
+    };
+    mouse->onMouseDown = [this](EventMouse*) { showDetails(-1); };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(mouse, this);
+}
+
+
 void ShopScene::buyCard(RunState& run, ShopInventory& shop, int i) {
     if (run.isMultiplayer()) {
         GameCommand cmd;

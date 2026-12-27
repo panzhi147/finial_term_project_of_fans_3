@@ -73,7 +73,8 @@ bool EventScene::init() {
                     if (!p) continue;
                     if (!txt.empty()) txt += "   ";
                     txt += p->name();
-                    if (run.isPlayerRoomReady(p->uid)) txt += "[已准备]";
+                    if (run.offline(p->uid)) txt += " [离线]";
+                    else if (run.isPlayerRoomReady(p->uid)) txt += "[已准备]";
                     else if (run.hasPlayerResolvedEvent(p->uid)) txt += "[已抉择]";
                     else txt += "[选择中]";
                 }

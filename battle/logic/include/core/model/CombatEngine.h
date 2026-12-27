@@ -38,6 +38,7 @@ struct PlayerCombatSlot {
     MonsterInstanceId inFlightTarget;
     PlayerId inFlightTargetAlly;
     bool discardedThisTurn = false;
+    bool offline = false;
     bool turnEnded = false;
     bool turnForcedEnded = false;
     int cardsPlayedThisTurn = 0;
@@ -102,6 +103,7 @@ public:
     const PendingCardChoice& pendingCardChoice() const noexcept { return slots_[0].pendingChoice; }
 
     // Execution control
+    void updateParticipation(const std::vector<PlayerId>& offline);
     void flushActions();
     bool stepVisual(float dt); // Returns true while actions remain or delay timer active
 

@@ -184,6 +184,10 @@ void SceneNavigator::saveAndReturnToTitle() {
 }
 
 void SceneNavigator::abandonRun() {
+    if (run_.sessionMode() == SessionMode::CoopClient) {
+        saveAndReturnToTitle();
+        return;
+    }
     if (run_.isMultiplayer()) {
         GameCommand cmd;
         cmd.type = CoopCommandType::AbandonRun;
