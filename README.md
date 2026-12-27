@@ -1,6 +1,6 @@
 # 团队游戏工程 · 九层协作版
 
-[项目文档](项目文档.md) · [命令行与日志](docs/CLI.md) · [试玩说明](docs/WIN32-PLAY.md) · [九模块接入、来源与缺项](INTEGRATION-CHECKLIST.md) · [战斗 API](battle-layer-api.md) · [QA 接入](battle/QA/WIN32.md) · [团队分工](team-responsibilities.md)
+[项目文档](项目文档.md) · [架构说明](docs/ARCHITECTURE.md) · [实现说明](docs/IMPLEMENTATION.md) · [命令行与日志](docs/CLI.md) · [试玩说明](docs/WIN32-PLAY.md) · [九模块接入、来源与缺项](INTEGRATION-CHECKLIST.md) · [战斗 API](battle-layer-api.md) · [QA 接入](battle/QA/WIN32.md) · [团队分工](team-responsibilities.md)
 
 桌面目标 `SpireCampaign` 使用 Cocos2d-x 3.17、Win32 x86 和 C++17。[应用入口](application/win32/main.cpp) 创建客户端，[SceneNavigator](application/scenes/SceneNavigator.cpp) 切换场景。单人和联机共用同一个 [CombatScene](battle/interaction/scenes/CombatScene.cpp)、QA 输入、战斗服务和渲染器。联机操作由房主裁定。默认启动图形客户端；带 `--bycmd` 启动 Win32 文字模式，两种模式共用逻辑层、存档、设置与事件日志。
 
