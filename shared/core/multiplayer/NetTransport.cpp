@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <random>
 #include <cstring>
 #include <unordered_map>
 
@@ -1064,7 +1065,7 @@ struct NetMultiplayerTransport::Impl {
         bool welcomed = false;
         std::vector<std::uint8_t> recvBuf;
         std::vector<std::uint8_t> sendBuf;
-        std::uint64_t connectedAtMs = 0;
+        std::uint64_t lastReceiveMs = 0;
     };
 
     mutable std::mutex mutex;
@@ -1095,6 +1096,17 @@ struct NetMultiplayerTransport::Impl {
     StartRunPayload pendingStartRun;
     std::uint64_t nextSeq = 0;
     std::uint32_t nextClientId = 2;
+    std::unordered_map<std::uint32_t,std::string> tickets;
+    std::string issueTicket() {
+        std::random_device source;
+        std::string ticket;
+        for (int i = 0; i < 6; ++i) {
+            const auto value = source();
+            for (int shift = 0; shift < 32; shift += 4)
+                ticket += "0123456789abcdef"[(value >> shift) & 15];
+        }
+        return ticket;
+    }
     std::unordered_map<std::uint64_t, std::uint64_t> checksumByTick;
 
     int connectedCountLocked() const {
@@ -1196,6 +1208,7 @@ NetMultiplayerTransport::~NetMultiplayerTransport() {
 }
 
 void NetMultiplayerTransport::shutdown() {
+    resume_ = {};
     impl_->stopFlag.store(true);
     if (impl_->ioThread.joinable()) {
         impl_->ioThread.join();
@@ -1203,6 +1216,7 @@ void NetMultiplayerTransport::shutdown() {
     {
         std::lock_guard<std::mutex> lk(impl_->mutex);
         impl_->closeAllSocketsLocked();
+        impl_->tickets.clear();
         impl_->lobby = LobbyState{};
         impl_->incomingCommands.clear();
         impl_->incomingSnapshots.clear();
@@ -1340,14 +1354,16 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
                     setTcpNoDelay(cs);
                     Impl::PeerConn pc;
                     pc.sock = cs;
-                    pc.connectedAtMs = now;
+                    pc.lastReceiveMs = now;
                     impl_->peers.push_back(std::move(pc));
                 }
 
                 bool lobbyDirty = false;
                 for (auto it = impl_->peers.begin(); it != impl_->peers.end();) {
                     bool alive = true;
-                    if (!it->welcomed && now > it->connectedAtMs + 5000) {
+                    // Clients ping every five seconds. A cable pull does not
+                    // necessarily produce EOF, so expire a silent session too.
+                    if (now > it->lastReceiveMs + (it->welcomed ? 25000 : 5000)) {
                         alive = false;
                     }
                     if (alive && !drainRecvBuffer(it->sock, it->recvBuf)) {
@@ -1366,6 +1382,7 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
                             continue;
                         }
                         const std::string mtype = doc["type"].GetString();
+                        if (it->welcomed || mtype == "hello") it->lastReceiveMs = now;
                         if (mtype == "probe_room" && !it->welcomed) {
                             const std::string info = buildRoomInfoJson(impl_->lobby);
                             appendFrame(it->sendBuf, info);
@@ -1383,11 +1400,23 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
                             const std::string cliHash = (doc.HasMember("contentHash") && doc["contentHash"].IsString())
                                                             ? doc["contentHash"].GetString()
                                                             : "";
-                            if (cliProto != kMultiplayerProtocolVersion) {
+                            CoopMemberSlot* returning = nullptr;
+                            const bool resume = doc.HasMember("resumeTicket");
+                            if (resume && doc["resumeTicket"].IsString() && doc.HasMember("resumeId") &&
+                                doc["resumeId"].IsUint() && impl_->lobby.phase == LobbyPhase::InGame) {
+                                const auto id = doc["resumeId"].GetUint();
+                                const auto ticket = impl_->tickets.find(id);
+                                auto* member = impl_->findMemberLocked(PlayerId(id));
+                                if (member && !member->connected && ticket != impl_->tickets.end() &&
+                                    ticket->second == doc["resumeTicket"].GetString()) returning = member;
+                            }
+                            if (resume && (!returning || cliHash != impl_->contentHash)) {
+                                rejectReason = "原席位无法恢复，请确认房主仍在线并稍后重试";
+                            } else if (cliProto != kMultiplayerProtocolVersion) {
                                 rejectReason = "联机协议版本不匹配，请双方更新至最新版本";
                             } else if (!impl_->contentHash.empty() && !cliHash.empty() && cliHash != impl_->contentHash) {
                                 rejectReason = "游戏内容数据版本不一致，请确认卡牌/怪物/遗物配置相同";
-                            } else if (impl_->lobby.phase != LobbyPhase::WaitingRoom) {
+                            } else if (!returning && impl_->lobby.phase != LobbyPhase::WaitingRoom) {
                                 rejectReason = "游戏已开始，无法加入";
                             } else if (impl_->connectedCountLocked() >= kMaxCoopPlayers) {
                                 rejectReason = "房间已满 (4/4)";
@@ -1405,14 +1434,20 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
                                 alive = false;
                                 break;
                             }
-                            const PlayerId assignedId(impl_->nextClientId++);
-                            CoopMemberSlot slot;
-                            slot.playerId = assignedId;
-                            slot.displayName = reqName.empty() ? ("玩家" + std::to_string(assignedId.value())) : reqName;
-                            slot.heroClass = static_cast<CharacterClass>((assignedId.value() - 1) % 4);
-                            slot.connected = true;
-                            slot.ready = false;
-                            impl_->lobby.members.push_back(slot);
+                            const PlayerId assignedId = returning ? returning->playerId : PlayerId(impl_->nextClientId++);
+                            if (returning) {
+                                returning->connected = true;
+                            } else {
+                                CoopMemberSlot slot;
+                                slot.playerId = assignedId;
+                                slot.displayName = reqName.empty() ? ("玩家" + std::to_string(assignedId.value())) : reqName;
+                                slot.heroClass = static_cast<CharacterClass>((assignedId.value() - 1) % 4);
+                                slot.connected = true;
+                                slot.ready = false;
+                                impl_->lobby.members.push_back(slot);
+                                impl_->tickets.emplace(assignedId.value(), impl_->issueTicket());
+                            }
+                            w.Key("resumeTicket"); w.String(impl_->tickets.at(assignedId.value()).c_str());
                             it->playerId = assignedId;
                             it->welcomed = true;
 
@@ -1497,6 +1532,7 @@ bool NetMultiplayerTransport::startHost(const std::string& hostName,
                                     m->connected = false;
                                 }
                             } else {
+                                impl_->tickets.erase(it->playerId.value());
                                 impl_->lobby.members.erase(
                                     std::remove_if(impl_->lobby.members.begin(), impl_->lobby.members.end(),
                                                    [pid = it->playerId](const CoopMemberSlot& m) {
@@ -1713,86 +1749,8 @@ bool NetMultiplayerTransport::connectToHost(const std::string& hostIp,
                                             std::uint16_t tcpPort,
                                             const std::string& playerName,
                                             std::string* outError) {
-    shutdown();
-    if (!NetUtils::ensureSocketsInitialized()) {
-        if (outError) *outError = "网络组件初始化失败";
-        return false;
-    }
-
-    NativeSocket sock = openTcpConnectionBlocking(hostIp, tcpPort, 3500, outError);
-    if (sock == kInvalidSocket) {
-        return false;
-    }
-
-    // Send hello frame
-    {
-        rapidjson::StringBuffer sb;
-        rapidjson::Writer<rapidjson::StringBuffer> w(sb);
-        w.StartObject();
-        w.Key("type"); w.String("hello");
-        const std::string nm = playerName.empty() ? "联机玩家" : playerName;
-        w.Key("name"); w.String(nm.c_str());
-        w.Key("protocolVersion"); w.Int(kMultiplayerProtocolVersion);
-        const std::string hash = localContentFingerprint();
-        w.Key("contentHash"); w.String(hash.c_str());
-        w.EndObject();
-        if (!sendAllBlocking(sock, sb.GetString(), 2000)) {
-            closeNativeSocket(sock);
-            if (outError) *outError = "发送握手请求失败";
-            return false;
-        }
-    }
-
-    std::vector<std::uint8_t> recvBuf;
-    std::string welcomeJson;
-    if (!recvOneFrameBlocking(sock, recvBuf, welcomeJson, 3000)) {
-        closeNativeSocket(sock);
-        if (outError) *outError = "等待房主响应超时";
-        return false;
-    }
-
-    rapidjson::Document wdoc;
-    wdoc.Parse(welcomeJson.c_str());
-    if (wdoc.HasParseError() || !wdoc.IsObject() || !wdoc.HasMember("type") ||
-        !wdoc["type"].IsString() || std::strcmp(wdoc["type"].GetString(), "welcome") != 0) {
-        closeNativeSocket(sock);
-        if (outError) *outError = "服务器握手格式无效";
-        return false;
-    }
-    if (!wdoc.HasMember("ok") || !wdoc["ok"].GetBool()) {
-        const std::string reason = (wdoc.HasMember("reason") && wdoc["reason"].IsString())
-                                       ? wdoc["reason"].GetString()
-                                       : "房主拒绝加入";
-        closeNativeSocket(sock);
-        if (outError) *outError = reason;
-        return false;
-    }
-
-    const std::uint32_t myId = wdoc.HasMember("playerId") && wdoc["playerId"].IsUint()
-                                   ? wdoc["playerId"].GetUint()
-                                   : 2u;
-    {
-        std::lock_guard<std::mutex> lk(impl_->mutex);
-        impl_->clientSock = sock;
-        impl_->clientRecvBuf = std::move(recvBuf);
-        impl_->clientSendBuf.clear();
-        impl_->disconnectReason.clear();
-        impl_->statusMessage = "已连接至房主房间，等待房主进入游戏...";
-        impl_->lobby = LobbyState{};
-        if (wdoc.HasMember("lobby")) {
-            readLobbyObject(wdoc["lobby"], impl_->lobby);
-        }
-    }
-
-    localPlayerIdVal_.store(myId);
-    cloudRelay_.store(false);
-    mode_.store(SessionMode::CoopClient);
-    boundPort_.store(tcpPort);
-    connected_.store(true);
-    impl_->stopFlag.store(false);
-
-    startClientIoLoop();
-    return true;
+    resume_ = {};
+    return connectGuest(hostIp, tcpPort, {}, playerName, nullptr, outError);
 }
 
 bool NetMultiplayerTransport::createCloudRoom(const std::string& serverHost,
@@ -1851,7 +1809,7 @@ bool NetMultiplayerTransport::createCloudRoom(const std::string& serverHost,
         if (outError) *outError = "云服务器握手格式无效";
         return false;
     }
-    if (!wdoc.HasMember("ok") || !wdoc["ok"].GetBool()) {
+    if (!wdoc.HasMember("ok") || !wdoc["ok"].IsBool() || !wdoc["ok"].GetBool()) {
         const std::string reason = (wdoc.HasMember("reason") && wdoc["reason"].IsString())
                                        ? wdoc["reason"].GetString()
                                        : "创建云端房间失败";
@@ -1895,10 +1853,40 @@ bool NetMultiplayerTransport::joinCloudRoom(const std::string& serverHost,
                                             const std::string& roomCode,
                                             const std::string& playerName,
                                             std::string* outError) {
+    resume_ = {};
+    if (roomCode.empty()) {
+        if (outError) *outError = "请输入房间号";
+        return false;
+    }
+    return connectGuest(serverHost, serverPort, roomCode, playerName, nullptr, outError);
+}
+
+void NetMultiplayerTransport::suspendGuest() {
+    if (mode() != SessionMode::CoopClient) return;
+    const auto saved = resume_;
     shutdown();
+    resume_ = saved;
+}
+
+bool NetMultiplayerTransport::reconnect(std::string* outError) {
+    if (!canReconnect()) return false;
+    const auto saved = resume_;
+    if (!connectGuest(saved.host, saved.port, saved.room, {}, &saved, outError)) {
+        resume_ = saved;
+        return false;
+    }
+    requestStateSync(0);
+    return true;
+}
+
+bool NetMultiplayerTransport::connectGuest(const std::string& serverHost, std::uint16_t serverPort,
+                                          const std::string& roomCode, const std::string& playerName,
+                                          const ResumeInfo* resume, std::string* outError) {
+    shutdown();
+    const bool cloud = !roomCode.empty();
     const std::string normCode = normalizeRoomCode(roomCode);
-    if (normCode.empty()) {
-        if (outError) *outError = "请输入 6 位云端房间号";
+    if (cloud && normCode.empty()) {
+        if (outError) *outError = "请输入 6 位房间号";
         return false;
     }
     if (!NetUtils::ensureSocketsInitialized()) {
@@ -1915,8 +1903,12 @@ bool NetMultiplayerTransport::joinCloudRoom(const std::string& serverHost,
         rapidjson::StringBuffer sb;
         rapidjson::Writer<rapidjson::StringBuffer> w(sb);
         w.StartObject();
-        w.Key("type"); w.String("join_room");
-        w.Key("roomCode"); w.String(normCode.c_str());
+        w.Key("type"); w.String(cloud ? "join_room" : "hello");
+        if (cloud) { w.Key("roomCode"); w.String(normCode.c_str()); }
+        if (resume) {
+            w.Key("resumeId"); w.Uint(resume->player);
+            w.Key("resumeTicket"); w.String(resume->ticket.c_str());
+        }
         const std::string nm = playerName.empty() ? "联机玩家" : playerName;
         w.Key("name"); w.String(nm.c_str());
         w.Key("protocolVersion"); w.Int(kMultiplayerProtocolVersion);
@@ -1925,7 +1917,7 @@ bool NetMultiplayerTransport::joinCloudRoom(const std::string& serverHost,
         w.EndObject();
         if (!sendAllBlocking(sock, sb.GetString(), 2500)) {
             closeNativeSocket(sock);
-            if (outError) *outError = "发送加入云端房间请求失败";
+            if (outError) *outError = "发送加入房间请求失败";
             return false;
         }
     }
@@ -1934,7 +1926,7 @@ bool NetMultiplayerTransport::joinCloudRoom(const std::string& serverHost,
     std::string welcomeJson;
     if (!recvOneFrameBlocking(sock, recvBuf, welcomeJson, 4000)) {
         closeNativeSocket(sock);
-        if (outError) *outError = "等待云服务器响应超时";
+        if (outError) *outError = "等待服务器响应超时";
         return false;
     }
 
@@ -1943,13 +1935,13 @@ bool NetMultiplayerTransport::joinCloudRoom(const std::string& serverHost,
     if (wdoc.HasParseError() || !wdoc.IsObject() || !wdoc.HasMember("type") ||
         !wdoc["type"].IsString() || std::strcmp(wdoc["type"].GetString(), "welcome") != 0) {
         closeNativeSocket(sock);
-        if (outError) *outError = "云服务器握手格式无效";
+        if (outError) *outError = "服务器握手格式无效";
         return false;
     }
-    if (!wdoc.HasMember("ok") || !wdoc["ok"].GetBool()) {
+    if (!wdoc.HasMember("ok") || !wdoc["ok"].IsBool() || !wdoc["ok"].GetBool()) {
         const std::string reason = (wdoc.HasMember("reason") && wdoc["reason"].IsString())
                                        ? wdoc["reason"].GetString()
-                                       : "加入云端房间失败";
+                                       : "加入房间失败";
         closeNativeSocket(sock);
         if (outError) *outError = reason;
         return false;
@@ -1958,6 +1950,17 @@ bool NetMultiplayerTransport::joinCloudRoom(const std::string& serverHost,
     const std::uint32_t myId = wdoc.HasMember("playerId") && wdoc["playerId"].IsUint()
                                    ? wdoc["playerId"].GetUint()
                                    : 2u;
+    if (resume && (resume->player != myId || !wdoc.HasMember("lobby") ||
+                   !wdoc["lobby"].IsObject() || !wdoc["lobby"].HasMember("phase") ||
+                   !wdoc["lobby"]["phase"].IsInt() ||
+                   wdoc["lobby"]["phase"].GetInt() != static_cast<int>(LobbyPhase::InGame))) {
+        closeNativeSocket(sock);
+        if (outError) *outError = "重连席位无效";
+        return false;
+    }
+    resume_ = {serverHost, normCode,
+               wdoc.HasMember("resumeTicket") && wdoc["resumeTicket"].IsString()
+                   ? wdoc["resumeTicket"].GetString() : "", serverPort, myId};
     {
         std::lock_guard<std::mutex> lk(impl_->mutex);
         impl_->clientSock = sock;
@@ -1971,11 +1974,11 @@ bool NetMultiplayerTransport::joinCloudRoom(const std::string& serverHost,
         if (wdoc.HasMember("roomCode") && wdoc["roomCode"].IsString()) {
             impl_->lobby.roomCode = wdoc["roomCode"].GetString();
         }
-        impl_->statusMessage = "已加入云端房间 " + impl_->lobby.roomCode + "，等待房主进入游戏...";
+        impl_->statusMessage = resume ? "已恢复连接" : "已加入房间 " + impl_->lobby.roomCode + "，等待房主进入游戏...";
     }
 
     localPlayerIdVal_.store(myId);
-    cloudRelay_.store(true);
+    cloudRelay_.store(cloud);
     mode_.store(SessionMode::CoopClient);
     boundPort_.store(serverPort);
     connected_.store(true);

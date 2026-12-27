@@ -27,6 +27,7 @@ import asyncio
 import json
 import logging
 import random
+import secrets
 import signal
 import socket
 import struct
@@ -57,6 +58,7 @@ class MemberState:
     hero_class: int = 0
     connected: bool = True
     ready: bool = False
+    resume_ticket: str = field(default_factory=lambda: secrets.token_hex(24), repr=False)
 
     def to_wire(self) -> dict:
         return {
@@ -433,7 +435,8 @@ class SpireCloudServer:
                 })
                 return
 
-            read_timeout = max(45.0, float(self.idle_timeout))
+            # A live client pings every five seconds, independently of room activity.
+            read_timeout = 25.0
             while not session.closed:
                 msg = await read_frame(reader, timeout=read_timeout)
                 if msg is None:
@@ -544,6 +547,19 @@ class SpireCloudServer:
             room = self.rooms.get(code)
             if room is None:
                 reject = f"房间 {code} 不存在或已关闭"
+            elif "resumeTicket" in msg:
+                resume_id = msg.get("resumeId")
+                ticket = msg.get("resumeTicket")
+                member = room.members.get(resume_id) if type(resume_id) is int else None
+                if (room.phase != PHASE_IN_GAME or not member or member.connected or
+                        resume_id == room.host_id or room.content_hash != client_hash or
+                        not isinstance(ticket, str) or not ticket.isascii() or
+                        not secrets.compare_digest(ticket, member.resume_ticket)):
+                    reject = "原席位无法恢复，请确认房主仍在线并稍后重试"
+                else:
+                    reject = ""
+                    member.connected = True
+                    assigned_id = resume_id
             elif room.phase != PHASE_WAITING_ROOM:
                 reject = "游戏已开始，无法加入"
             elif room.connected_count() >= MAX_PLAYERS_PER_ROOM:
@@ -562,6 +578,8 @@ class SpireCloudServer:
                     connected=True,
                     ready=False,
                 )
+            if not reject:
+                ticket = room.members[assigned_id].resume_ticket
                 room.sessions[assigned_id] = session
                 session.room_code = code
                 session.player_id = assigned_id
@@ -586,6 +604,7 @@ class SpireCloudServer:
             "type": "welcome",
             "ok": True,
             "isHost": False,
+            "resumeTicket": ticket,
             "playerId": assigned_id,
             "roomCode": code,
             "protocolVersion": PROTOCOL_VERSION,
@@ -745,7 +764,7 @@ class SpireCloudServer:
                     elif host_session and not host_session.closed:
                         outgoing.append(([host_session], {
                             "type": "sync_request",
-                            "actor": session.player_id,
+                            "actorId": session.player_id,
                             "knownVersion": msg.get("knownVersion", 0),
                         }))
 
@@ -784,8 +803,9 @@ class SpireCloudServer:
             if room is None:
                 return
             current_sess = room.sessions.get(pid)
-            if current_sess is session:
-                room.sessions.pop(pid, None)
+            if current_sess is not session:
+                return
+            room.sessions.pop(pid, None)
 
             if pid == room.host_id:
                 self.rooms.pop(code, None)

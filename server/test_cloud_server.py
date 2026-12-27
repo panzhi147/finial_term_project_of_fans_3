@@ -206,6 +206,28 @@ class CloudServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c2_rej["type"], "cmd_rejected")
         self.assertEqual(c2_rej["reason"], "能量不足")
 
+        # A dropped guest can reclaim only its own offline slot.
+        self.assertNotIn("resumeTicket", str(h_lobby))
+        w2.close()
+        await w2.wait_closed()
+        offline = await recv_frame(r1)
+        self.assertFalse(offline["lobby"]["members"][1]["connected"])
+        payload = {"type":"join_room", "roomCode":room_code, "name":"Bob", "protocolVersion":2,
+                   "contentHash":"0123456789abcdef", "resumeId":2, "resumeTicket":"wrong"}
+        bad_r, bad_w = await self._connect()
+        await send_frame(bad_w, payload)
+        self.assertFalse((await recv_frame(bad_r))["ok"])
+        bad_w.close()
+        await bad_w.wait_closed()
+        r2, w2 = await self._connect()
+        payload["resumeTicket"] = j_resp["resumeTicket"]
+        await send_frame(w2, payload)
+        resumed = await recv_frame(r2)
+        self.assertEqual(resumed["playerId"], 2)
+        self.assertTrue((await recv_frame(r1))["lobby"]["members"][1]["connected"])
+        await send_frame(w2, {"type":"sync_request","knownVersion":0})
+        self.assertEqual((await recv_frame(r2))["type"], "state_snapshot")
+
         # 11. In-game Host disconnect sends room_closed to Client 2 and cleans up room
         w1.close(); await w1.wait_closed()
         closed_msg = await recv_frame(r2)

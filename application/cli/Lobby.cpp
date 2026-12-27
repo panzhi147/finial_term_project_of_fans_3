@@ -221,7 +221,7 @@ void Console::poll() {
             refresh = true;
         }
         if (before != coopNoticeSeq()) {
-            std::cout << "【联机】操作被拒绝：" << coopNoticeText() << std::endl;
+            std::cout << "【联机】" << coopNoticeText() << std::endl;
             refresh = true;
         }
     }

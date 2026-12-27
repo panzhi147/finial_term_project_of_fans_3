@@ -264,7 +264,8 @@ void Board::draw(Node *p, const BattleView &v, EntityId selected, const Appearan
         figure(*this, p, a, x, step - 10,
                hero.empty() ? "intents/intent_unknown"
                             : look.icon("character." + hero + ".portrait", "sprites/hero_" + hero),
-               title + (a.endedTurn ? " · 已结束" : ""), v.party.size() > 1 && selected == a.id, look);
+               title + (v.party.size() > 1 && a.alive && a.endedTurn ? " · 已结束" : ""),
+               v.party.size() > 1 && (selected == a.id || a.endedTurn), look);
         if (a.id == selected)
             actor = &a;
     }

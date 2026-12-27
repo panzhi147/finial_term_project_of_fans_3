@@ -117,7 +117,7 @@ void RewardOverlay::refresh() {
                 for (const Player* p : run_->partyPlayers()) {
                     if (!p) continue;
                     if (!txt.empty()) txt += "   ";
-                    txt += p->name() + (run_->isPlayerRoomReady(p->uid) ? " [已准备]" : " [领取中]");
+                    txt += p->name() + (run_->offline(p->uid) ? " [离线]" : run_->isPlayerRoomReady(p->uid) ? " [已准备]" : " [领取中]");
                 }
                 roster->setString(txt);
             }

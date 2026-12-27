@@ -109,6 +109,15 @@ void selectionChecks() {
     }
 }
 
+bool hasText(Node* node, const std::string& text) {
+    if (!node->isVisible()) return false;
+    if (auto* label = dynamic_cast<Label*>(node))
+        if (label->getString().find(text) != std::string::npos) return true;
+    for (auto* child : node->getChildren())
+        if (hasText(child, text)) return true;
+    return false;
+}
+
 void exercise() {
     auto& nav = SceneNavigator::instance();
     auto& run = nav.run();
@@ -326,10 +335,48 @@ void exercise() {
     REQUIRE(stock.size() == 7 && stock[0].card.def()->cardClass == "Regent");
     REQUIRE(stock[5].card.def()->cardClass == "Colorless");
     capture("09-shop");
+    nav.settings().showHoverTooltip = true;
+    const auto goldBeforeHover = run.localPlayer().gold;
+    auto hover = [](float x,float y) {
+        mouse(Type::MOUSE_MOVE,{x,y});
+        frames(1);
+        auto* tip = scene()->getChildByName("ShopDetails");
+        if (tip) {
+            auto bounds = tip->getBoundingBox();
+            REQUIRE(bounds.getMinX() >= 0 && bounds.getMaxX() <= 1280);
+            REQUIRE(bounds.getMinY() >= 0 && bounds.getMaxY() <= 720);
+        }
+        return tip;
+    };
+    REQUIRE(hover(1046,472));
+    REQUIRE(hasText(scene()->getChildByName("ShopDetails"),stock[6].card.displayName()));
+    capture("11-hover-card");
+    REQUIRE(hover(250,232));
+    REQUIRE(hasText(scene()->getChildByName("ShopDetails"),"遗物"));
+    capture("12-hover-relic");
+    REQUIRE(hover(670,232));
+    REQUIRE(hasText(scene()->getChildByName("ShopDetails"),"药水"));
+    capture("13-hover-potion");
+    REQUIRE(!hover(10,20) && run.localPlayer().gold==goldBeforeHover);
+    REQUIRE(hover(230,472));
     touch(230, 472);
+    REQUIRE(!scene()->getChildByName("ShopDetails"));
     REQUIRE(stock[0].sold && run.localDeck().back().defId == stock[0].card.defId);
     touch(910, 472);
     REQUIRE(stock[5].sold && run.localDeck().back().defId == stock[5].card.defId);
+    auto& goods = run.localShop();
+    run.localPlayer().gold=0;
+    REQUIRE(hover(250,232));
+    touch(250,232);
+    REQUIRE(!goods.relics[0].sold && run.localPlayer().gold==0);
+    run.localPlayer().gold=1000;
+    const int cost=goods.relics[0].price+goods.potions[0].price;
+    touch(250,232);
+    REQUIRE(goods.relics[0].sold && !hover(250,232));
+    REQUIRE(hover(670,232));
+    touch(670,232);
+    REQUIRE(goods.potions[0].sold && !hover(670,232));
+    REQUIRE(run.localPlayer().gold==1000-cost);
     nav.abandonRun();
     frames();
     std::cerr << "boss reward and shop UI passed" << std::endl;
@@ -358,6 +405,22 @@ void exercise() {
     frames(10);
     REQUIRE(scene() == settled);
     std::cerr << "co-op transition re-entry and buffered room change passed" << std::endl;
+    auto shopNode=run.map().reachableNextNodes(run.currentNodeId()).front();
+    run.map().findNode(shopNode)->type=RoomType::Shop;
+    REQUIRE(run.enterMapNode(shopNode));
+    run.localPlayer().gold=1000;
+    nav.enterCurrentRoom();
+    frames();
+    REQUIRE(hover(230,472) && hover(250,232) && hover(670,232));
+    REQUIRE(run.localPlayer().gold==1000);
+    const auto& coShop=run.localShop();
+    const int spent=coShop.cards[0].price+coShop.relics[0].price+coShop.potions[0].price;
+    touch(230,472);
+    touch(250,232);
+    touch(670,232);
+    REQUIRE(coShop.cards[0].sold && coShop.relics[0].sold && coShop.potions[0].sold);
+    REQUIRE(run.localPlayer().gold==1000-spent);
+    run.completeNonCombatRoomAndOpenMap();
     Monster monster;
     monster.uid = MonsterInstanceId(1);
     monster.defId = "cultist";
@@ -373,6 +436,17 @@ void exercise() {
     run.syncNetworkBattle(send);
     REQUIRE(uiBoard().layout().cards.size() == service->view().party.back().hand.size());
     capture("07-coop");
+    for (bool ready : {true,false}) {
+        GameCommand teammate;
+        teammate.type=CoopCommandType::SetTurnReady;
+        teammate.actorId=PlayerId(1);
+        teammate.readyFlag=ready;
+        REQUIRE(CoopAuthority::executeCommand(run,teammate).applied);
+        run.syncNetworkBattle(send);
+        frames();
+        REQUIRE(hasText(scene(),"已结束")==ready);
+        if (ready) capture("15-remote-ready");
+    }
     for (bool ready : {true, false}) {
         button("EndTurnButton");
         REQUIRE(requests.size() == 1 && requests.front().actorId == PlayerId(2));
@@ -383,6 +457,7 @@ void exercise() {
         run.syncNetworkBattle(send);
         frames();
         REQUIRE(service->view().party.back().endedTurn == ready);
+        if (ready) capture("14-team-ready");
     }
     run.syncNetworkBattle({});
     nav.disconnectMultiplayer(true);

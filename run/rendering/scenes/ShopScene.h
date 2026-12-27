@@ -13,6 +13,16 @@ public:
 
 private:
     void rebuildShelf();
+    void bindHover();
+    void showDetails(int index);
+    void onExit() override;
+    struct ProductTip {
+        cocos2d::Rect bounds;
+        std::string name, category, effect;
+    };
+    std::vector<ProductTip> products_;
+    int hovered_ = -1;
+    cocos2d::Node* details_ = nullptr;
 
     cocos2d::Node* shelfLayer_ = nullptr;
     class TopHudBar* hudBar_ = nullptr;

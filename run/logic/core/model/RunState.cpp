@@ -172,6 +172,7 @@ void RunState::initializeMember(Player& member, PlayerId id, const std::string& 
     -heroClass   初始角色职业。
 */
 void RunState::startNewRun(std::uint64_t seed, CharacterClass heroClass) {
+    offlinePlayers_.clear();
     rng_.reseed(seed);
     sessionMode_ = SessionMode::SinglePlayer;
     localPlayerId_ = PlayerId(1);
@@ -263,6 +264,7 @@ void RunState::startNewCoopRun(std::uint64_t seed,
     }
 
     sessionMode_ = (capped > 1 || mode != SessionMode::SinglePlayer) ? mode : SessionMode::SinglePlayer;
+    offlinePlayers_.clear();
     localPlayerId_ = localId.isValid() ? localId : PlayerId(1);
     mapVote_.clear();
     roomReadyPlayers_.clear();
@@ -546,6 +548,9 @@ void RunState::startCustomCombat(std::vector<Monster> monsters, bool isElite, bo
         }
         combat_ = std::make_unique<CombatEngine>(partyPlayers(), bus_, rng_);
         combat_->startCoopCombat(decks, std::move(monsters), isElite, isBoss);
+        std::vector<PlayerId> absent;
+        for (auto* p : partyPlayers()) if (offline(p->uid)) absent.push_back(p->uid);
+        if (!absent.empty()) combat_->updateParticipation(absent);
     } else {
         combat_ = std::make_unique<CombatEngine>(player_, bus_, rng_);
         if (content_.catalog) {
@@ -1625,6 +1630,55 @@ void RunState::markPlayerResolvedEvent(PlayerId pid) {
     }
 }
 
+void RunState::checkMapVotes() {
+    if (phase() != RunPhase::MapScreen) return;
+    std::vector<PlayerId> required;
+    for (const auto* p : partyPlayers())
+        if (!offline(p->uid)) required.push_back(p->uid);
+    MapNodeId chosen;
+    if (mapVote_.hasUnanimousChoice(required, map().reachableNextNodes(currentNodeId()), chosen))
+        enterMapNode(chosen);
+}
+
+void RunState::checkRoomReady() {
+    if (!allPlayersRoomReady()) return;
+    switch (phase()) {
+        case RunPhase::NeowBlessing: completeNeowAndOpenMap(); break;
+        case RunPhase::ShopScreen: case RunPhase::TreasureRoom: case RunPhase::RestSite:
+        case RunPhase::EventRoom: case RunPhase::PostCombatReward:
+            completeNonCombatRoomAndOpenMap(); break;
+        default: break;
+    }
+}
+
+bool RunState::reconcileMembers(const std::vector<CoopMemberSlot>& members) {
+    if (sessionMode_ != SessionMode::CoopHost || members.empty()) return false;
+    std::vector<PlayerId> absent;
+    bool changed = false;
+    for (const auto* player : partyPlayers()) {
+        const auto id = player->uid;
+        if (id == localPlayerId_) continue;
+        const bool missing = std::none_of(members.begin(), members.end(), [id](const auto& member) {
+            return member.playerId == id && member.connected;
+        });
+        if (missing) absent.push_back(id);
+        if (missing == offline(id)) continue;
+        changed = true;
+        if (missing) {
+            offlinePlayers_.insert(id.value());
+            mapVote_.clearVote(id);
+            setPlayerRoomReady(id, false);
+        } else offlinePlayers_.erase(id.value());
+    }
+    if (!changed) return false;
+    if (phase() == RunPhase::InCombat && combat_) {
+        combat_->updateParticipation(absent);
+        if (combat_->isCombatOver()) finishCombat(combat_->isVictory());
+    } else if (phase() == RunPhase::MapScreen) checkMapVotes();
+    else checkRoomReady();
+    return true;
+}
+
 /*
     clearRoomReady 清空当前房间的准备记录。
 */
@@ -1638,7 +1692,7 @@ void RunState::clearRoomReady() {
     -ready   是否已准备好。
 */
 void RunState::setPlayerRoomReady(PlayerId pid, bool ready) {
-    if (ready) roomReadyPlayers_.insert(pid.value());
+    if (ready && !offline(pid)) roomReadyPlayers_.insert(pid.value());
     else roomReadyPlayers_.erase(pid.value());
 }
 
@@ -1656,7 +1710,7 @@ bool RunState::isPlayerRoomReady(PlayerId pid) const {
 int RunState::requiredRoomReadyCount() const {
     int c = 0;
     for (const Player* p : partyPlayers()) {
-        if (p) ++c;
+        if (p && !offline(p->uid)) ++c;
     }
     return std::max(1, c);
 }
@@ -1673,7 +1727,7 @@ int RunState::roomReadyCount() const {
 */
 bool RunState::allPlayersRoomReady() const {
     for (const Player* p : partyPlayers()) {
-        if (p && roomReadyPlayers_.count(p->uid.value()) == 0) return false;
+        if (p && !offline(p->uid) && roomReadyPlayers_.count(p->uid.value()) == 0) return false;
     }
     return true;
 }

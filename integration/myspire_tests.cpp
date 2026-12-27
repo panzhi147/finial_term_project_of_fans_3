@@ -3130,6 +3130,23 @@ void testCloudRelayMultiplayerEndToEnd() {
     const std::uint64_t h2 = CommandDispatcher::computeRunStateHash(r2);
     const std::uint64_t h3 = CommandDispatcher::computeRunStateHash(r3);
 
+    c3.suspendGuest();
+    CHECK(waitUntil([&]{return host.connectedCount()==2;}));
+    CHECK(r1.reconcileMembers(host.connectedMembers()));
+    CHECK(r1.offline(PlayerId(3)));
+    r1.bumpStateVersion();
+    CHECK(host.broadcastStateSnapshot(CoopAuthority::captureSnapshot(r1,true)));
+    CHECK(waitUntil([&]{pumpAll();return r2.offline(PlayerId(3));}));
+    CHECK(c3.reconnect() && c3.localPlayerId()==PlayerId(3));
+    CHECK(waitUntil([&]{return host.connectedCount()==3;}));
+    CHECK(r1.reconcileMembers(host.connectedMembers()));
+    r1.bumpStateVersion();
+    CHECK(host.broadcastStateSnapshot(CoopAuthority::captureSnapshot(r1,true)));
+    CHECK(waitUntil([&]{
+        pumpAll();
+        return r3.stateVersion()==r1.stateVersion() && !r3.offline(PlayerId(3))
+            && r2.stateVersion()==r1.stateVersion() && !r2.offline(PlayerId(3));
+    }));
     c3.shutdown();
     c2.shutdown();
     host.shutdown();
@@ -3945,7 +3962,9 @@ void testHostAuthoritativeSnapshotSyncKillResyncAndRejection() {
     CHECK(host.hostStartGame(20261225ULL));
 
     StartRunPayload spH, spC;
-    CHECK(waitUntil([&]() { return host.consumeStartRun(spH) && client.consumeStartRun(spC); }));
+    // Each payload can only be consumed once. The two sockets may be ready on different ticks.
+    CHECK(waitUntil([&]() { return host.consumeStartRun(spH); }));
+    CHECK(waitUntil([&]() { return client.consumeStartRun(spC); }));
 
     RunState rHost, rClient;
     rHost.startNewCoopRun(spH.seed, spH.members, SessionMode::CoopHost, host.localPlayerId());

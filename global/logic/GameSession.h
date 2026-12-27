@@ -116,6 +116,7 @@ protected:
     std::uint64_t abandonRequest_ = 0;
     bool coopDisconnectHandled_ = false;
     std::uint64_t nextClientReqId_ = 0;
+    std::vector<CoopMemberSlot> lastRoster_;
     std::deque<NetVisualEvent> coopVisualEvents_;
     std::string coopNoticeText_;
     std::uint64_t coopNoticeSeq_ = 0;

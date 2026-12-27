@@ -104,6 +104,10 @@ public:
                        std::string* outError = nullptr);
 
     void shutdown();
+    // Session-only. Never use a display name to reclaim a disconnected slot.
+    bool canReconnect() const { return !resume_.ticket.empty() && !isConnected(); }
+    void suspendGuest();
+    bool reconnect(std::string* outError = nullptr);
 
     // IMultiplayerTransport
     SessionMode mode() const noexcept override { return mode_.load(); }
@@ -148,6 +152,15 @@ public:
 
 private:
     void startClientIoLoop();
+    struct ResumeInfo {
+        std::string host, room, ticket;
+        std::uint16_t port = 0;
+        std::uint32_t player = 0;
+    };
+    ResumeInfo resume_;
+    bool connectGuest(const std::string& host, std::uint16_t port, const std::string& room,
+                      const std::string& name, const ResumeInfo* resume, std::string* error);
+
 
     struct Impl;
     std::unique_ptr<Impl> impl_;

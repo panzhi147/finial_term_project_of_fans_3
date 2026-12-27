@@ -1,4 +1,5 @@
-﻿#include "global/logic/GameSession.h"
+#include "global/logic/GameSession.h"
+#include <algorithm>
 #include "shared/EventLog.h"
 #include "run/logic/core/multiplayer/CoopAuthority.h"
 #include "run/logic/core/multiplayer/RunStateSnapshot.h"
@@ -16,6 +17,7 @@ void GameSession::endNetworkSession() {
     nextClientReqId_ = 0;
     coopVisualEvents_.clear();
     coopNoticeText_.clear();
+    lastRoster_.clear();
     coopNoticeSeq_ = 0;
     run_.setSessionMode(SessionMode::SinglePlayer);
     run_.allies().clear();
@@ -35,6 +37,7 @@ void GameSession::beginNetworkSession(std::uint64_t seed, const std::vector<Coop
     coopDisconnectHandled_ = false;
     coopVisualEvents_.clear();
     coopNoticeText_.clear();
+    lastRoster_.clear();
 
     run_.startNewCoopRun(seed, members, mode, localId);
     abandonRequest_ = 0;
@@ -64,7 +67,47 @@ bool GameSession::processNetworkCommands() {
         for (auto& ev : events) coopVisualEvents_.push_back(std::move(ev));
     };
 
+    // Compare stable IDs rather than the number of sockets. Each edge is
+    // announced once, including when several snapshots arrive in one poll.
+    auto offlineIds = [this]() {
+        std::unordered_set<std::uint32_t> ids;
+        for (auto* p : run_.partyPlayers()) if (run_.offline(p->uid)) ids.insert(p->uid.value());
+        return ids;
+    };
+    auto announce = [this](const auto& before) {
+        std::string message;
+        for (auto* p : run_.partyPlayers()) {
+            if (p->uid == run_.localPlayerId() || bool(before.count(p->uid.value())) == run_.offline(p->uid)) continue;
+            if (!message.empty()) message += " · ";
+            message += p->name() + (run_.offline(p->uid) ? " 已离线" : " 已重新连接");
+        }
+        if (!message.empty()) {
+            journal::write(message);
+            pushLocalCoopNotice(message);
+        }
+    };
     if (netTransport_->mode() == SessionMode::CoopHost) {
+        auto members = netTransport_->connectedMembers();
+        const auto same = [](const auto& a, const auto& b) {
+            return a.playerId == b.playerId && a.connected == b.connected;
+        };
+        if (!members.empty() && !std::equal(members.begin(), members.end(),
+                                            lastRoster_.begin(), lastRoster_.end(), same)) {
+            lastRoster_ = std::move(members);
+            const auto before = offlineIds();
+            VisualEventRecorder recorder(run_.bus());
+            if (run_.reconcileMembers(lastRoster_)) {
+                announce(before);
+                run_.bumpStateVersion();
+                auto full = CoopAuthority::captureSnapshot(run_, true, 0, PlayerId::invalid(), recorder.takeEvents());
+                journal::envelope(full);
+                netTransport_->broadcastStateSnapshot(full);
+                queueEvents(full.visualEvents);
+                anyApplied = true;
+                if (run_.phase() == RunPhase::Defeat || run_.phase() == RunPhase::Victory)
+                    journal::finish(run_, false);
+            }
+        }
         // Serve full-state resync requests from clients first
         const auto syncReqs = netTransport_->pollSyncRequests();
         for (PlayerId targetPid : syncReqs) {
@@ -125,7 +168,9 @@ bool GameSession::processNetworkCommands() {
                 break;
             }
             const RunPhase beforeSnapPhase = run_.phase();
+            const auto before = offlineIds();
             if (RunStateSnapshot::applySnapshot(run_, env)) {
+                announce(before);
                 if (run_.phase() == RunPhase::Defeat) {
                     for (const auto* player : run_.partyPlayers())
                         if (player->isAlive()) networkAbandoned_ = true;

@@ -1,4 +1,4 @@
-﻿#include "Console.h"
+#include "Console.h"
 #include "core/model/ContentDatabase.h"
 #include "core/model/Potion.h"
 #include "core/model/SaveManager.h"
@@ -269,6 +269,7 @@ void Console::execute(const Args& a) {
     require(!result(phase),"本局已结束");
     if (op=="abandon") {
         require(n==1);
+        require(run_.sessionMode()!=SessionMode::CoopClient,"只有房主能放弃全队冒险，个人退出请使用 net leave");
         return confirm("放弃游戏","确认放弃本局？(y/n)",[this]{
             GameCommand cmd;
             cmd.type=CoopCommandType::AbandonRun;
