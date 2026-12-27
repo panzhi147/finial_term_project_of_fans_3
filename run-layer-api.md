@@ -6,6 +6,8 @@
 
 适用范围为当前分支的 C++17 独立单局库，配套 [battle_layer 的公共接口](battle/logic/include/spire/battle/battle_service_api.hpp) 与 [数据类型](battle/logic/include/spire/battle/battle_layer_api.hpp)。
 
+新版实现位于 [Match](run/logic/match.hpp) 和 [RunSession](run/logic/run_session.hpp)。下方的旧路径头文件会转发到这里，已有调用方可以继续使用。桌面客户端通过 [GameSession](global/logic/GameSession.h) 的 `run()` 访问 [RunState](run/logic/core/model/RunState.h)。
+
 ## 1. 接入与迁移
 
 场景持有一个 `spire::Match`。它内部的 `spire::run::RunSession` 管理队伍、战斗服务和结果回写。使用 Match 时不要再为同一房间创建第二个 RunSession。所有操作在同一逻辑线程执行。

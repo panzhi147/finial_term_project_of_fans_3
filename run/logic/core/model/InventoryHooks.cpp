@@ -4,6 +4,11 @@
 #include "core/model/DeveloperApi.h"
 
 namespace spire {
+/*
+    onRelicObtained 触发获得遗物时的即时效果。
+    -run       当前单局状态。
+    -relicId   遗物定义 ID。
+*/
 void RelicHooks::onRelicObtained(RunState& run, const std::string& relicId) {
     if (relicId == "tiny_house") {
         run.upgradeRandomCards(1);
@@ -11,10 +16,25 @@ void RelicHooks::onRelicObtained(RunState& run, const std::string& relicId) {
     onRelicObtainedForPlayer(run.player(), relicId);
 }
 
+/*
+    useOutsideCombat 在战斗外使用药水。
+    -run          当前单局状态。
+    -slotIndex    药水槽下标。
+    -targetAlly   目标队友，无效时作用于使用者。
+    返回 战斗中、槽位无效或药水不可用时返回 false。
+*/
 bool PotionExecutor::useOutsideCombat(RunState& run, int slotIndex, PlayerId targetAlly) {
     return useOutsideCombatForPlayer(run, run.localPlayerId(), slotIndex, targetAlly);
 }
 
+/*
+    useOutsideCombatForPlayer 在战斗外使用药水。
+    -run          当前单局状态。
+    -actorId      使用药水的玩家 ID。
+    -slotIndex    药水槽下标。
+    -targetAlly   目标队友，无效时作用于使用者。
+    返回 战斗中、槽位无效或药水不可用时返回 false。
+*/
 bool PotionExecutor::useOutsideCombatForPlayer(RunState& run, PlayerId actorId, int slotIndex, PlayerId targetAlly) {
     if (run.phase() == RunPhase::InCombat) return false;
     Player* actor = run.findPlayerById(actorId);

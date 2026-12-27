@@ -30,6 +30,10 @@ const char* runPhaseNameCn(RunPhase phase) noexcept {
 
 } // namespace
 
+/*
+    serializeToJson 将单局存档编码为 JSON。
+    -run   当前单局状态。
+*/
 std::string SaveManager::serializeToJson(const RunState& run) {
     rapidjson::StringBuffer sb;
     rapidjson::PrettyWriter<rapidjson::StringBuffer> w(sb);
@@ -288,6 +292,13 @@ std::string SaveManager::serializeToJson(const RunState& run) {
     return sb.GetString();
 }
 
+/*
+    deserializeFromJson 解析 JSON 并恢复单局存档。
+    -jsonText   待读取的 JSON 文本。
+    -outRun     接收恢复的单局状态。
+    -outError   可选输出，接收失败原因。
+    返回 解析成功时为 true。
+*/
 bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& outRun, std::string* outError) {
     rapidjson::Document doc;
     doc.Parse(jsonText.c_str());
@@ -586,6 +597,12 @@ bool SaveManager::deserializeFromJson(const std::string& jsonText, RunState& out
     return true;
 }
 
+/*
+    saveToFile 将单局存档写入指定文件。
+    -run        当前单局状态。
+    -filePath   文件路径。
+    返回 写入成功时为 true。
+*/
 bool SaveManager::saveToFile(const RunState& run, const std::string& filePath) {
     std::ofstream ofs(filePath, std::ios::binary | std::ios::trunc);
     if (!ofs) return false;
@@ -593,6 +610,13 @@ bool SaveManager::saveToFile(const RunState& run, const std::string& filePath) {
     return ofs.good();
 }
 
+/*
+    loadFromFile 读取并解析单局存档。
+    -outRun     接收恢复的单局状态。
+    -filePath   文件路径。
+    -outError   可选输出，接收失败原因。
+    返回 加载成功时为 true。
+*/
 bool SaveManager::loadFromFile(RunState& outRun, const std::string& filePath, std::string* outError) {
     std::ifstream ifs(filePath, std::ios::binary);
     if (!ifs) {
@@ -604,15 +628,28 @@ bool SaveManager::loadFromFile(RunState& outRun, const std::string& filePath, st
     return deserializeFromJson(ss.str(), outRun, outError);
 }
 
+/*
+    hasSaveFile 检查存档文件能否打开。
+    -filePath   文件路径。
+    返回 可读取时为 true，未验证存档内容。
+*/
 bool SaveManager::hasSaveFile(const std::string& filePath) {
     std::ifstream ifs(filePath, std::ios::binary);
     return ifs.good();
 }
 
+/*
+    deleteSaveFile 删除指定存档。
+    -filePath   文件路径。
+*/
 void SaveManager::deleteSaveFile(const std::string& filePath) {
     std::remove(filePath.c_str());
 }
 
+/*
+    peekSavedRunSummary 读取存档摘要供继续游戏页面显示。
+    -filePath   文件路径。
+*/
 std::string SaveManager::peekSavedRunSummary(const std::string& filePath) {
     std::ifstream ifs(filePath, std::ios::binary);
     if (!ifs) return "";

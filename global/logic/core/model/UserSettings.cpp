@@ -7,6 +7,9 @@
 
 namespace spire {
 
+/*
+    serializeToJson 将用户设置编码为 JSON。
+*/
 std::string UserSettings::serializeToJson() const {
     rapidjson::StringBuffer sb;
     rapidjson::PrettyWriter<rapidjson::StringBuffer> w(sb);
@@ -20,6 +23,11 @@ std::string UserSettings::serializeToJson() const {
     return sb.GetString();
 }
 
+/*
+    deserializeFromJson 解析 JSON 并恢复用户设置。
+    -jsonText   待读取的 JSON 文本。
+    返回 解析成功时为 true。
+*/
 bool UserSettings::deserializeFromJson(const std::string& jsonText) {
     rapidjson::Document doc;
     doc.Parse(jsonText.c_str());
@@ -44,6 +52,11 @@ bool UserSettings::deserializeFromJson(const std::string& jsonText) {
     return true;
 }
 
+/*
+    saveToFile 将用户设置写入指定文件。
+    -filePath   文件路径。
+    返回 写入成功时为 true。
+*/
 bool UserSettings::saveToFile(const std::string& filePath) const {
     std::ofstream ofs(filePath, std::ios::binary | std::ios::trunc);
     if (!ofs) return false;
@@ -51,6 +64,11 @@ bool UserSettings::saveToFile(const std::string& filePath) const {
     return ofs.good();
 }
 
+/*
+    loadFromFile 读取并解析用户设置。
+    -filePath   文件路径。
+    返回 加载成功时为 true。
+*/
 bool UserSettings::loadFromFile(const std::string& filePath) {
     std::ifstream ifs(filePath, std::ios::binary);
     if (!ifs) return false;

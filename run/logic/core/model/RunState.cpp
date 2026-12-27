@@ -62,10 +62,16 @@ void initPlayerIdentity(Player& p, PlayerId uid, const std::string& name, Charac
 
 } // namespace
 
+/*
+    RunState 初始化单局状态和阶段切换规则。
+*/
 RunState::RunState() : fsm_(*this, RunPhase::MainMenu) {
     setupStateMachine();
 }
 
+/*
+    setupStateMachine 注册单局阶段和切换时发布的事件。
+*/
 void RunState::setupStateMachine() {
     auto publishPhase = [this](RunState&) {
         bus_.publish(RunStateChangedEvent{fsm_.currentState(), currentFloor_});
@@ -83,6 +89,12 @@ void RunState::setupStateMachine() {
     fsm_.registerLambdaState(RunPhase::Defeat, publishPhase);
 }
 
+/*
+    loadTeamCatalog 加载团队共用的战斗内容库。
+    -directory   内容库目录。
+    -error       接收失败原因。
+    返回 加载成功时为 true。
+*/
 bool RunState::loadTeamCatalog(const std::string& directory, std::string& error) {
     battle::ContentRegistry next;
     decltype(presets_) heroes;
@@ -103,6 +115,10 @@ bool RunState::loadTeamCatalog(const std::string& directory, std::string& error)
     return true;
 }
 
+/*
+    characterPreset 查询职业的初始配置。
+    -hero   角色职业。
+*/
 const battle::CharacterPreset& RunState::characterPreset(CharacterClass hero) const {
     const auto it = std::find_if(presets_.begin(), presets_.end(), [hero](const auto& p) {
         return p.second.heroClass == characterClassKey(hero);
@@ -111,6 +127,14 @@ const battle::CharacterPreset& RunState::characterPreset(CharacterClass hero) co
     return it->second;
 }
 
+/*
+    initializeMember 按职业初始化玩家和起始牌组。
+    -member   待初始化的玩家。
+    -id       玩家 ID。
+    -name     玩家名称。
+    -hero     角色职业。
+    -deck     接收初始牌组。
+*/
 void RunState::initializeMember(Player& member, PlayerId id, const std::string& name,
                                 CharacterClass hero, std::vector<CardInstance>& deck) {
     deck.clear();
@@ -142,6 +166,11 @@ void RunState::initializeMember(Player& member, PlayerId id, const std::string& 
     }
 }
 
+/*
+    startNewRun 按种子和职业开始单人冒险。
+    -seed        本局随机种子。
+    -heroClass   初始角色职业。
+*/
 void RunState::startNewRun(std::uint64_t seed, CharacterClass heroClass) {
     rng_.reseed(seed);
     sessionMode_ = SessionMode::SinglePlayer;
@@ -196,6 +225,13 @@ void RunState::startNewRun(std::uint64_t seed, CharacterClass heroClass) {
     fsm_.start(RunPhase::NeowBlessing);
 }
 
+/*
+    startNewCoopRun 根据房间成员初始化联机冒险。
+    -seed      本局随机种子。
+    -members   联机队伍的成员信息。
+    -mode      本机的联机模式。
+    -localId   本机玩家 ID。
+*/
 void RunState::startNewCoopRun(std::uint64_t seed,
                                const std::vector<CoopMemberSlot>& members,
                                SessionMode mode,
@@ -243,6 +279,9 @@ void RunState::startNewCoopRun(std::uint64_t seed,
     transport_ = std::make_unique<LocalLoopbackTransport>(sessionMode_, localId, effectiveMembers);
 }
 
+/*
+    completeNeowAndOpenMap 结束开局祝福阶段并打开地图。
+*/
 void RunState::completeNeowAndOpenMap() {
     activeEvent_ = nullptr;
     activeEventId_.clear();
@@ -256,6 +295,9 @@ void RunState::completeNeowAndOpenMap() {
     fsm_.transitionTo(RunPhase::MapScreen);
 }
 
+/*
+    advanceToNextAct 推进到下一幕并准备新地图。
+*/
 void RunState::advanceToNextAct() {
     if (currentAct_ >= kMaxActs) return;
     currentAct_ += 1;
@@ -293,6 +335,9 @@ void RunState::advanceToNextAct() {
     mapVersion_ += 1;
 }
 
+/*
+    completeNonCombatRoomAndOpenMap 结束非战斗房间并返回地图。
+*/
 void RunState::completeNonCombatRoomAndOpenMap() {
     bool anyAlive = false;
     for (const Player* p : partyPlayers()) {
@@ -327,6 +372,11 @@ void RunState::completeNonCombatRoomAndOpenMap() {
     fsm_.transitionTo(RunPhase::MapScreen);
 }
 
+/*
+    enterMapNode 校验路线并进入目标房间。
+    -nodeId   要前往的地图节点 ID。
+    返回 节点不存在或不可达时返回 false。
+*/
 bool RunState::enterMapNode(MapNodeId nodeId) {
     const auto reachable = map_.reachableNextNodes(currentNodeId_);
     if (std::find(reachable.begin(), reachable.end(), nodeId) == reachable.end()) {
@@ -467,6 +517,12 @@ bool RunState::enterMapNode(MapNodeId nodeId) {
     return true;
 }
 
+/*
+    startCustomCombat 使用指定的怪物阵容开启战斗。
+    -monsters   参战的怪物列表。
+    -isElite    是否为精英战。
+    -isBoss     是否为首领战。
+*/
 void RunState::startCustomCombat(std::vector<Monster> monsters, bool isElite, bool isBoss) {
     localBattle_.reset();
     combatSnapshot_.valid = true;
@@ -505,10 +561,18 @@ void RunState::startCustomCombat(std::vector<Monster> monsters, bool isElite, bo
     fsm_.transitionTo(RunPhase::InCombat);
 }
 
+/*
+    appendNetworkEvents 追加联机同步收到的表现事件。
+    -batch   收到的表现事件列表。
+*/
 void RunState::appendNetworkEvents(const std::vector<NetVisualEvent>& batch) {
     if (isMultiplayer() && localBattle_) localBattle_->appendNetworkEvents(batch);
 }
 
+/*
+    syncNetworkBattle 根据当前战斗状态同步联机战斗服务。
+    -sender   向主机提交战斗指令的回调。
+*/
 void RunState::syncNetworkBattle(std::function<bool(const GameCommand&)> sender) {
     if (!isMultiplayer() || !content_.catalog) return;
     auto* live = phase() == RunPhase::InCombat ? combat_.get() : nullptr;
@@ -517,6 +581,10 @@ void RunState::syncNetworkBattle(std::function<bool(const GameCommand&)> sender)
         phase() == RunPhase::PostCombatReward || phase() == RunPhase::Victory);
 }
 
+/*
+    finishCombat 汇总战斗统计，根据胜负和存活情况进入奖励或结局阶段。
+    -victory   本场战斗是否获胜。
+*/
 void RunState::finishCombat(bool victory) {
     if (localBattle_ && isMultiplayer()) {
         localBattle_->syncNetwork(nullptr, localPlayerId_.value(), {}, victory);
@@ -593,6 +661,10 @@ void RunState::finishCombat(bool victory) {
     fsm_.transitionTo(RunPhase::PostCombatReward);
 }
 
+/*
+    prepareLoadedRoom 读档后恢复当前房间，战斗房按入场快照重建。
+    返回 房间准备成功时为 true。
+*/
 bool RunState::prepareLoadedRoom() {
     switch (phase()) {
         case RunPhase::InCombat: {
@@ -658,6 +730,11 @@ bool RunState::prepareLoadedRoom() {
     return true;
 }
 
+/*
+    makeMonster 按定义创建怪物实例。
+    -defId    内容库中的定义 ID。
+    -uidVal   新怪物的实例编号。
+*/
 Monster RunState::makeMonster(const std::string& defId, std::uint32_t uidVal) {
     Monster m;
     m.uid = MonsterInstanceId(uidVal);
@@ -681,6 +758,13 @@ Monster RunState::makeMonster(const std::string& defId, std::uint32_t uidVal) {
     return m;
 }
 
+/*
+    buildEncounter 按房间和楼层生成敌方阵容。
+    -type                   房间类型。
+    -floor                  所在楼层。
+    -preferredEncounterId   优先使用的遭遇 ID，默认值为 -1。
+    返回 本场参战的怪物列表。
+*/
 std::vector<Monster> RunState::buildEncounter(RoomType type, int floor, int preferredEncounterId) {
     std::vector<Monster> out;
     auto& mrng = rng_.stream(RngChannel::Monster);
@@ -946,6 +1030,12 @@ std::vector<Monster> RunState::buildEncounter(RoomType type, int floor, int pref
     return out;
 }
 
+/*
+    addCardToMasterDeck 向主牌组添加卡牌。
+    -defId      内容库中的定义 ID。
+    -upgraded   是否使用升级版卡牌。
+    返回 新卡牌的实例 ID。
+*/
 CardInstanceId RunState::addCardToMasterDeck(const std::string& defId, bool upgraded) {
     CardInstance c;
     c.uid = deckIdGen_.next();
@@ -956,6 +1046,11 @@ CardInstanceId RunState::addCardToMasterDeck(const std::string& defId, bool upgr
     return uid;
 }
 
+/*
+    removeCardFromMasterDeck 从主牌组移除一张牌。
+    -uid   卡牌实例 ID。
+    返回 成功移除时为 true。
+*/
 bool RunState::removeCardFromMasterDeck(CardInstanceId uid) {
     auto it = std::find_if(masterDeck_.begin(), masterDeck_.end(),
                            [uid](const CardInstance& c) { return c.uid == uid; });
@@ -964,6 +1059,11 @@ bool RunState::removeCardFromMasterDeck(CardInstanceId uid) {
     return true;
 }
 
+/*
+    upgradeCardInMasterDeck 升级主牌组中的一张牌。
+    -uid   卡牌实例 ID。
+    返回 成功升级时为 true。
+*/
 bool RunState::upgradeCardInMasterDeck(CardInstanceId uid) {
     for (auto& c : masterDeck_) {
         if (c.uid == uid && c.canUpgrade()) {
@@ -974,6 +1074,12 @@ bool RunState::upgradeCardInMasterDeck(CardInstanceId uid) {
     return false;
 }
 
+/*
+    transformCardInMasterDeck 替换主牌组中的一张牌。
+    -uid              卡牌实例 ID。
+    -outNewCardName   可选输出，接收转换后的牌名。
+    返回 成功转换时为 true。
+*/
 bool RunState::transformCardInMasterDeck(CardInstanceId uid, std::string* outNewCardName) {
     for (auto& c : masterDeck_) {
         if (c.uid != uid) continue;
@@ -994,6 +1100,11 @@ bool RunState::transformCardInMasterDeck(CardInstanceId uid, std::string* outNew
     return false;
 }
 
+/*
+    findMasterDeckCard 在主牌组中查找卡牌实例。
+    -uid   卡牌实例 ID。
+    返回 未找到时返回 nullptr。
+*/
 const CardInstance* RunState::findMasterDeckCard(CardInstanceId uid) const {
     for (const auto& c : masterDeck_) {
         if (c.uid == uid) return &c;
@@ -1001,6 +1112,12 @@ const CardInstance* RunState::findMasterDeckCard(CardInstanceId uid) const {
     return nullptr;
 }
 
+/*
+    upgradeRandomCards 随机升级牌组中可升级的牌。
+    -count             数量。
+    -outUpgradedUids   可选输出，接收已升级卡牌的实例 ID。
+    返回 实际升级数量。
+*/
 int RunState::upgradeRandomCards(int count, std::vector<CardInstanceId>* outUpgradedUids) {
     if (outUpgradedUids) outUpgradedUids->clear();
     std::vector<CardInstance*> candidates;
@@ -1018,6 +1135,10 @@ int RunState::upgradeRandomCards(int count, std::vector<CardInstanceId>* outUpgr
     return done;
 }
 
+/*
+    grantRelic 将遗物交给玩家并处理获取效果。
+    -relicId   遗物定义 ID。
+*/
 void RunState::grantRelic(const std::string& relicId) {
     if (relicId.empty() || player_.hasRelic(relicId)) return;
     RelicInstance r;
@@ -1027,6 +1148,11 @@ void RunState::grantRelic(const std::string& relicId) {
     RelicHooks::onRelicObtained(*this, relicId);
 }
 
+/*
+    pickUnownedRelicId 从尚未持有的遗物中抽取候选项。
+    -preferredTier   优先抽取的遗物等级。
+    返回 选中的遗物 ID。
+*/
 std::string RunState::pickUnownedRelicId(RelicTier preferredTier) {
     const auto& db = ContentDatabase::instance();
     const char* clsKey = characterClassKey(player_.characterClass);
@@ -1048,6 +1174,11 @@ std::string RunState::pickUnownedRelicId(RelicTier preferredTier) {
         rng_.stream(RngChannel::Relic).nextInt(0, static_cast<int>(candidates.size()) - 1))];
 }
 
+/*
+    grantRandomRelic 抽取并发放一件遗物。
+    -preferredTier   优先抽取的遗物等级。
+    返回 发放的遗物 ID。
+*/
 std::string RunState::grantRandomRelic(RelicTier preferredTier) {
     const std::string id = pickUnownedRelicId(preferredTier);
     if (!id.empty()) {
@@ -1056,6 +1187,11 @@ std::string RunState::grantRandomRelic(RelicTier preferredTier) {
     return id;
 }
 
+/*
+    grantPotion 发放药水。
+    -potionId   药水定义 ID。
+    返回 成功放入药水槽时为 true。
+*/
 bool RunState::grantPotion(const std::string& potionId) {
     if (potionId.empty()) return false;
     if (static_cast<int>(player_.potions.size()) >= player_.maxPotionSlots) return false;
@@ -1063,16 +1199,31 @@ bool RunState::grantPotion(const std::string& potionId) {
     return true;
 }
 
+/*
+    discardPotion 丢弃指定槽位的药水。
+    -slot   药水槽下标。
+    返回 成功移除时为 true。
+*/
 bool RunState::discardPotion(int slot) {
     if (slot < 0 || slot >= static_cast<int>(player_.potions.size())) return false;
     player_.potions.erase(player_.potions.begin() + slot);
     return true;
 }
 
+/*
+    restHealAmount 计算营火休息的恢复量。
+    返回 可恢复的生命值。
+*/
 int RunState::restHealAmount() const {
     return std::max(1, static_cast<int>(std::floor(player_.maxHp() * 0.30f)));
 }
 
+/*
+    applyRestMend 在营火为队友治疗。
+    -healerId       执行治疗的玩家 ID。
+    -targetAllyId   接受治疗的队友 ID。
+    返回 已行动、目标无效、目标为自己或目标已倒下时返回 false。
+*/
 bool RunState::applyRestMend(PlayerId healerId, PlayerId targetAllyId) {
     if (restActionTaken_) return false;
     Player* target = findPlayerById(targetAllyId);
@@ -1083,6 +1234,10 @@ bool RunState::applyRestMend(PlayerId healerId, PlayerId targetAllyId) {
     return true;
 }
 
+/*
+    partyPlayers 列出队伍中的玩家。
+    返回 玩家指针列表。
+*/
 std::vector<Player*> RunState::partyPlayers() {
     std::vector<Player*> out;
     out.push_back(&player_);
@@ -1090,6 +1245,10 @@ std::vector<Player*> RunState::partyPlayers() {
     return out;
 }
 
+/*
+    partyPlayers 列出队伍中的玩家。
+    返回 玩家指针列表。
+*/
 std::vector<const Player*> RunState::partyPlayers() const {
     std::vector<const Player*> out;
     out.push_back(&player_);
@@ -1097,6 +1256,11 @@ std::vector<const Player*> RunState::partyPlayers() const {
     return out;
 }
 
+/*
+    findPlayerById 查找队伍成员。
+    -id   玩家 ID。
+    返回 对应的玩家指针，未找到时返回 nullptr。
+*/
 Player* RunState::findPlayerById(PlayerId id) {
     if (player_.uid == id) return &player_;
     for (auto& a : allies_) {
@@ -1105,6 +1269,11 @@ Player* RunState::findPlayerById(PlayerId id) {
     return nullptr;
 }
 
+/*
+    findPlayerById 查找队伍成员。
+    -id   玩家 ID。
+    返回 对应的玩家指针，未找到时返回 nullptr。
+*/
 const Player* RunState::findPlayerById(PlayerId id) const {
     if (player_.uid == id) return &player_;
     for (const auto& a : allies_) {
@@ -1113,6 +1282,12 @@ const Player* RunState::findPlayerById(PlayerId id) const {
     return nullptr;
 }
 
+/*
+    addMemberDeckCard 向队员牌组添加一张卡牌。
+    -pid        目标玩家 ID。
+    -defId      内容库中的定义 ID。
+    -upgraded   是否使用升级版卡牌。
+*/
 void RunState::addMemberDeckCard(PlayerId pid, const std::string& defId, bool upgraded) {
     if (pid == player_.uid) {
         addCardToMasterDeck(defId, upgraded);
@@ -1130,6 +1305,12 @@ void RunState::addMemberDeckCard(PlayerId pid, const std::string& defId, bool up
     }
 }
 
+/*
+    grantPotionForPlayer 发放药水。
+    -pid        目标玩家 ID。
+    -potionId   药水定义 ID。
+    返回 成功放入药水槽时为 true。
+*/
 bool RunState::grantPotionForPlayer(PlayerId pid, const std::string& potionId) {
     Player* p = findPlayerById(pid);
     if (!p || potionId.empty()) return false;
@@ -1138,6 +1319,12 @@ bool RunState::grantPotionForPlayer(PlayerId pid, const std::string& potionId) {
     return true;
 }
 
+/*
+    discardPotionForPlayer 丢弃指定槽位的药水。
+    -pid    目标玩家 ID。
+    -slot   药水槽下标。
+    返回 成功移除时为 true。
+*/
 bool RunState::discardPotionForPlayer(PlayerId pid, int slot) {
     Player* p = findPlayerById(pid);
     if (!p || slot < 0 || slot >= static_cast<int>(p->potions.size())) return false;
@@ -1145,21 +1332,38 @@ bool RunState::discardPotionForPlayer(PlayerId pid, int slot) {
     return true;
 }
 
+/*
+    applyRestHeal 执行营火休息。
+    返回 休息成功时为 true。
+*/
 bool RunState::applyRestHeal() {
     player_.heal(restHealAmount());
     return true;
 }
 
+/*
+    localPlayer 获取本机控制的角色。
+    返回 角色引用。
+*/
 Player& RunState::localPlayer() {
     if (Player* p = findPlayerById(localPlayerId_)) return *p;
     return player_;
 }
 
+/*
+    localPlayer 获取本机控制的角色。
+    返回 角色引用。
+*/
 const Player& RunState::localPlayer() const {
     if (const Player* p = findPlayerById(localPlayerId_)) return *p;
     return player_;
 }
 
+/*
+    deckForPlayer 获取指定玩家的牌组。
+    -pid   目标玩家 ID。
+    返回 牌组引用。
+*/
 std::vector<CardInstance>& RunState::deckForPlayer(PlayerId pid) {
     if (pid == player_.uid) return masterDeck_;
     for (std::size_t i = 0; i < allies_.size() && i < allyDecks_.size(); ++i) {
@@ -1168,6 +1372,11 @@ std::vector<CardInstance>& RunState::deckForPlayer(PlayerId pid) {
     return masterDeck_;
 }
 
+/*
+    deckForPlayer 获取指定玩家的牌组。
+    -pid   目标玩家 ID。
+    返回 牌组引用。
+*/
 const std::vector<CardInstance>& RunState::deckForPlayer(PlayerId pid) const {
     if (pid == player_.uid) return masterDeck_;
     for (std::size_t i = 0; i < allies_.size() && i < allyDecks_.size(); ++i) {
@@ -1176,6 +1385,13 @@ const std::vector<CardInstance>& RunState::deckForPlayer(PlayerId pid) const {
     return masterDeck_;
 }
 
+/*
+    addCardToPlayerDeck 向指定玩家的牌组添加卡牌。
+    -pid        目标玩家 ID。
+    -defId      内容库中的定义 ID。
+    -upgraded   是否使用升级版卡牌。
+    返回 新卡牌的实例 ID。
+*/
 CardInstanceId RunState::addCardToPlayerDeck(PlayerId pid, const std::string& defId, bool upgraded) {
     CardInstance c;
     c.uid = deckIdGen_.next();
@@ -1186,6 +1402,12 @@ CardInstanceId RunState::addCardToPlayerDeck(PlayerId pid, const std::string& de
     return id;
 }
 
+/*
+    removeCardFromPlayerDeck 从指定玩家的牌组删牌。
+    -pid   目标玩家 ID。
+    -uid   卡牌实例 ID。
+    返回 成功移除时为 true。
+*/
 bool RunState::removeCardFromPlayerDeck(PlayerId pid, CardInstanceId uid) {
     auto& deck = deckForPlayer(pid);
     auto it = std::find_if(deck.begin(), deck.end(), [uid](const CardInstance& c) { return c.uid == uid; });
@@ -1194,6 +1416,12 @@ bool RunState::removeCardFromPlayerDeck(PlayerId pid, CardInstanceId uid) {
     return true;
 }
 
+/*
+    upgradeCardInPlayerDeck 升级指定玩家的一张牌。
+    -pid   目标玩家 ID。
+    -uid   卡牌实例 ID。
+    返回 成功升级时为 true。
+*/
 bool RunState::upgradeCardInPlayerDeck(PlayerId pid, CardInstanceId uid) {
     auto& deck = deckForPlayer(pid);
     for (auto& c : deck) {
@@ -1206,6 +1434,13 @@ bool RunState::upgradeCardInPlayerDeck(PlayerId pid, CardInstanceId uid) {
     return false;
 }
 
+/*
+    transformCardInPlayerDeck 转换指定玩家的一张牌。
+    -pid              目标玩家 ID。
+    -uid              卡牌实例 ID。
+    -outNewCardName   可选输出，接收转换后的牌名。
+    返回 成功替换时为 true。
+*/
 bool RunState::transformCardInPlayerDeck(PlayerId pid, CardInstanceId uid, std::string* outNewCardName) {
     Player* p = findPlayerById(pid);
     const CharacterClass cls = p ? p->characterClass : player_.characterClass;
@@ -1229,6 +1464,13 @@ bool RunState::transformCardInPlayerDeck(PlayerId pid, CardInstanceId uid, std::
     return false;
 }
 
+/*
+    upgradeRandomCardsForPlayer 随机升级牌组中可升级的牌。
+    -pid               目标玩家 ID。
+    -count             数量。
+    -outUpgradedUids   可选输出，接收已升级卡牌的实例 ID。
+    返回 实际升级数量。
+*/
 int RunState::upgradeRandomCardsForPlayer(PlayerId pid, int count, std::vector<CardInstanceId>* outUpgradedUids) {
     if (outUpgradedUids) outUpgradedUids->clear();
     auto& deck = deckForPlayer(pid);
@@ -1247,6 +1489,12 @@ int RunState::upgradeRandomCardsForPlayer(PlayerId pid, int count, std::vector<C
     return done;
 }
 
+/*
+    findPlayerDeckCard 按实例 ID 查找玩家的牌。
+    -pid   目标玩家 ID。
+    -uid   卡牌实例 ID。
+    返回 未找到时返回 nullptr。
+*/
 const CardInstance* RunState::findPlayerDeckCard(PlayerId pid, CardInstanceId uid) const {
     const auto& deck = deckForPlayer(pid);
     for (const auto& c : deck) {
@@ -1255,6 +1503,11 @@ const CardInstance* RunState::findPlayerDeckCard(PlayerId pid, CardInstanceId ui
     return nullptr;
 }
 
+/*
+    grantRelicForPlayer 将遗物交给玩家并处理获取效果。
+    -pid       目标玩家 ID。
+    -relicId   遗物定义 ID。
+*/
 void RunState::grantRelicForPlayer(PlayerId pid, const std::string& relicId) {
     Player* p = findPlayerById(pid);
     if (!p || relicId.empty() || p->hasRelic(relicId)) return;
@@ -1268,6 +1521,12 @@ void RunState::grantRelicForPlayer(PlayerId pid, const std::string& relicId) {
     RelicHooks::onRelicObtainedForPlayer(*p, relicId);
 }
 
+/*
+    pickUnownedRelicIdForPlayer 从尚未持有的遗物中抽取候选项。
+    -pid             目标玩家 ID。
+    -preferredTier   优先抽取的遗物等级。
+    返回 选中的遗物 ID。
+*/
 std::string RunState::pickUnownedRelicIdForPlayer(PlayerId pid, RelicTier preferredTier) {
     const Player* p = findPlayerById(pid);
     if (!p) p = &player_;
@@ -1289,18 +1548,34 @@ std::string RunState::pickUnownedRelicIdForPlayer(PlayerId pid, RelicTier prefer
         rng_.stream(RngChannel::Relic).nextInt(0, static_cast<int>(candidates.size()) - 1))];
 }
 
+/*
+    grantRandomRelicForPlayer 抽取并发放一件遗物。
+    -pid             目标玩家 ID。
+    -preferredTier   优先抽取的遗物等级。
+    返回 发放的遗物 ID。
+*/
 std::string RunState::grantRandomRelicForPlayer(PlayerId pid, RelicTier preferredTier) {
     const std::string id = pickUnownedRelicIdForPlayer(pid, preferredTier);
     if (!id.empty()) grantRelicForPlayer(pid, id);
     return id;
 }
 
+/*
+    restHealAmountForPlayer 计算营火休息的恢复量。
+    -pid   目标玩家 ID。
+    返回 可恢复的生命值。
+*/
 int RunState::restHealAmountForPlayer(PlayerId pid) const {
     const Player* p = findPlayerById(pid);
     if (!p) p = &player_;
     return std::max(1, static_cast<int>(std::floor(p->maxHp() * 0.30f)));
 }
 
+/*
+    applyRestHealForPlayer 执行营火休息。
+    -pid   目标玩家 ID。
+    返回 休息成功时为 true。
+*/
 bool RunState::applyRestHealForPlayer(PlayerId pid) {
     Player* p = findPlayerById(pid);
     if (!p) return false;
@@ -1310,11 +1585,19 @@ bool RunState::applyRestHealForPlayer(PlayerId pid) {
     return true;
 }
 
+/*
+    hasPlayerTakenRestAction 判断玩家是否已在本次营火行动。
+    -pid   目标玩家 ID。
+*/
 bool RunState::hasPlayerTakenRestAction(PlayerId pid) const {
     if (!isMultiplayer()) return restActionTaken_;
     return restActionTakenByPlayer_.count(pid.value()) > 0;
 }
 
+/*
+    markPlayerRestAction 记录玩家已完成营火行动。
+    -pid   目标玩家 ID。
+*/
 void RunState::markPlayerRestAction(PlayerId pid) {
     restActionTakenByPlayer_.insert(pid.value());
     if (!isMultiplayer() || pid == localPlayerId_) {
@@ -1322,11 +1605,19 @@ void RunState::markPlayerRestAction(PlayerId pid) {
     }
 }
 
+/*
+    hasPlayerResolvedEvent 判断玩家是否已处理当前事件。
+    -pid   目标玩家 ID。
+*/
 bool RunState::hasPlayerResolvedEvent(PlayerId pid) const {
     if (!isMultiplayer()) return eventResolved_;
     return eventResolvedByPlayer_.count(pid.value()) > 0;
 }
 
+/*
+    markPlayerResolvedEvent 标记玩家已处理当前事件。
+    -pid   目标玩家 ID。
+*/
 void RunState::markPlayerResolvedEvent(PlayerId pid) {
     eventResolvedByPlayer_.insert(pid.value());
     if (!isMultiplayer() || pid == localPlayerId_) {
@@ -1334,19 +1625,34 @@ void RunState::markPlayerResolvedEvent(PlayerId pid) {
     }
 }
 
+/*
+    clearRoomReady 清空当前房间的准备记录。
+*/
 void RunState::clearRoomReady() {
     roomReadyPlayers_.clear();
 }
 
+/*
+    setPlayerRoomReady 更新玩家的准备状态。
+    -pid     目标玩家 ID。
+    -ready   是否已准备好。
+*/
 void RunState::setPlayerRoomReady(PlayerId pid, bool ready) {
     if (ready) roomReadyPlayers_.insert(pid.value());
     else roomReadyPlayers_.erase(pid.value());
 }
 
+/*
+    isPlayerRoomReady 判断玩家在本房间是否已准备。
+    -pid   目标玩家 ID。
+*/
 bool RunState::isPlayerRoomReady(PlayerId pid) const {
     return roomReadyPlayers_.count(pid.value()) > 0;
 }
 
+/*
+    requiredRoomReadyCount 统计当前房间需要准备的玩家人数。
+*/
 int RunState::requiredRoomReadyCount() const {
     int c = 0;
     for (const Player* p : partyPlayers()) {
@@ -1355,10 +1661,16 @@ int RunState::requiredRoomReadyCount() const {
     return std::max(1, c);
 }
 
+/*
+    roomReadyCount 统计已准备的玩家人数。
+*/
 int RunState::roomReadyCount() const {
     return static_cast<int>(roomReadyPlayers_.size());
 }
 
+/*
+    allPlayersRoomReady 判断需要参与的玩家是否都已准备。
+*/
 bool RunState::allPlayersRoomReady() const {
     for (const Player* p : partyPlayers()) {
         if (p && roomReadyPlayers_.count(p->uid.value()) == 0) return false;
@@ -1366,6 +1678,9 @@ bool RunState::allPlayersRoomReady() const {
     return true;
 }
 
+/*
+    clearPerPlayerRewards 清理各玩家的房间奖励记录。
+*/
 void RunState::clearPerPlayerRewards() {
     rewardGoldClaimed_.clear();
     rewardRelicClaimed_.clear();
@@ -1374,6 +1689,11 @@ void RunState::clearPerPlayerRewards() {
     rewardCardClaimed_.clear();
 }
 
+/*
+    hasClaimedReward 检查玩家是否已领取该类奖励。
+    -pid    目标玩家 ID。
+    -kind   奖励类别，依次为金币、遗物、额外遗物、药水和卡牌。
+*/
 bool RunState::hasClaimedReward(PlayerId pid, int kind) const {
     if (!isMultiplayer()) {
         switch (kind) {
@@ -1396,6 +1716,11 @@ bool RunState::hasClaimedReward(PlayerId pid, int kind) const {
     }
 }
 
+/*
+    markClaimedReward 记录玩家已领取该类奖励。
+    -pid    目标玩家 ID。
+    -kind   奖励类别，依次为金币、遗物、额外遗物、药水和卡牌。
+*/
 void RunState::markClaimedReward(PlayerId pid, int kind) {
     const std::uint32_t v = pid.value();
     auto it = rewardsByPlayer_.find(v);
@@ -1430,12 +1755,21 @@ void RunState::markClaimedReward(PlayerId pid, int kind) {
     }
 }
 
+/*
+    eventSummaryForPlayer 获取玩家的事件结果说明。
+    -pid   目标玩家 ID。
+*/
 const std::string& RunState::eventSummaryForPlayer(PlayerId pid) const {
     if (!isMultiplayer()) return eventSummary_;
     auto it = eventSummaryByPlayer_.find(pid.value());
     return (it != eventSummaryByPlayer_.end()) ? it->second : eventSummary_;
 }
 
+/*
+    setPlayerEventSummary 保存玩家的事件结果说明。
+    -pid       目标玩家 ID。
+    -summary   供房间页面显示的结果说明。
+*/
 void RunState::setPlayerEventSummary(PlayerId pid, const std::string& summary) {
     eventSummaryByPlayer_[pid.value()] = summary;
     if (!isMultiplayer() || pid == localPlayerId_) {
@@ -1443,22 +1777,42 @@ void RunState::setPlayerEventSummary(PlayerId pid, const std::string& summary) {
     }
 }
 
+/*
+    restSummaryForPlayer 获取玩家的营火行动说明。
+    -pid   目标玩家 ID。
+*/
 const std::string& RunState::restSummaryForPlayer(PlayerId pid) const {
     static const std::string kEmpty;
     auto it = restSummaryByPlayer_.find(pid.value());
     return (it != restSummaryByPlayer_.end()) ? it->second : kEmpty;
 }
 
+/*
+    setPlayerRestSummary 保存玩家的营火行动说明。
+    -pid       目标玩家 ID。
+    -summary   供房间页面显示的结果说明。
+*/
 void RunState::setPlayerRestSummary(PlayerId pid, const std::string& summary) {
     restSummaryByPlayer_[pid.value()] = summary;
 }
 
+/*
+    canReceiveOfferedCard 检查角色能否获得候选卡牌。
+    -pid     目标玩家 ID。
+    -defId   内容库中的定义 ID。
+*/
 bool RunState::canReceiveOfferedCard(PlayerId pid, const std::string& defId) const {
     const auto* owner = findPlayerById(pid);
     const auto* card = ContentDatabase::instance().findCard(defId);
     return owner && card && offers::eligible(*card, characterClassKey(owner->characterClass), isMultiplayer());
 }
 
+/*
+    claimCardReward 领取指定位置的卡牌奖励。
+    -pid     目标玩家 ID。
+    -index   选项下标。
+    返回 成功领取时为 true。
+*/
 bool RunState::claimCardReward(PlayerId pid, int index) {
     if (phase() != RunPhase::PostCombatReward || index < 0 || !findPlayerById(pid) ||
         hasClaimedReward(pid, 4)) return false;
@@ -1472,10 +1826,18 @@ bool RunState::claimCardReward(PlayerId pid, int index) {
 }
 
 // Missing per-player data must never borrow the local player's inventory.
+/*
+    pendingRewardsForPlayer 获取玩家本次待领取的奖励。
+    -pid   目标玩家 ID。
+*/
 CombatRewards& RunState::pendingRewardsForPlayer(PlayerId pid) {
     return isMultiplayer() ? rewardsByPlayer_[pid.value()] : pendingRewards_;
 }
 
+/*
+    pendingRewardsForPlayer 获取玩家本次待领取的奖励。
+    -pid   目标玩家 ID。
+*/
 const CombatRewards& RunState::pendingRewardsForPlayer(PlayerId pid) const {
     if (!isMultiplayer()) return pendingRewards_;
     const auto it = rewardsByPlayer_.find(pid.value());
@@ -1483,10 +1845,18 @@ const CombatRewards& RunState::pendingRewardsForPlayer(PlayerId pid) const {
     return it == rewardsByPlayer_.end() ? empty : it->second;
 }
 
+/*
+    shopForPlayer 获取玩家在当前商店的库存。
+    -pid   目标玩家 ID。
+*/
 ShopInventory& RunState::shopForPlayer(PlayerId pid) {
     return isMultiplayer() ? shopsByPlayer_[pid.value()] : activeShop_;
 }
 
+/*
+    shopForPlayer 获取玩家在当前商店的库存。
+    -pid   目标玩家 ID。
+*/
 const ShopInventory& RunState::shopForPlayer(PlayerId pid) const {
     if (!isMultiplayer()) return activeShop_;
     const auto it = shopsByPlayer_.find(pid.value());
@@ -1494,12 +1864,20 @@ const ShopInventory& RunState::shopForPlayer(PlayerId pid) const {
     return it == shopsByPlayer_.end() ? empty : it->second;
 }
 
+/*
+    shopRemovalsUsedForPlayer 查询玩家累计在商店删牌的次数。
+    -pid   目标玩家 ID。
+*/
 int RunState::shopRemovalsUsedForPlayer(PlayerId pid) const {
     if (!isMultiplayer()) return shopRemovalsUsed_;
     auto it = shopRemovalsByPlayer_.find(pid.value());
     return (it != shopRemovalsByPlayer_.end()) ? it->second : 0;
 }
 
+/*
+    incrementShopRemovalsForPlayer 累加一次商店删牌记录。
+    -pid   目标玩家 ID。
+*/
 void RunState::incrementShopRemovalsForPlayer(PlayerId pid) {
     if (!isMultiplayer()) {
         ++shopRemovalsUsed_;
@@ -1511,12 +1889,21 @@ void RunState::incrementShopRemovalsForPlayer(PlayerId pid) {
     }
 }
 
+/*
+    cardRarityPityForPlayer 查询稀有卡牌的概率修正值。
+    -pid   目标玩家 ID。
+*/
 int RunState::cardRarityPityForPlayer(PlayerId pid) const {
     if (!isMultiplayer()) return cardRarityPity_;
     auto it = cardRarityPityByPlayer_.find(pid.value());
     return (it != cardRarityPityByPlayer_.end()) ? it->second : -5;
 }
 
+/*
+    bumpCardRarityPityForPlayer 调整稀有卡牌的概率修正值。
+    -pid     目标玩家 ID。
+    -delta   调整量。
+*/
 void RunState::bumpCardRarityPityForPlayer(PlayerId pid, int delta) {
     if (!isMultiplayer()) {
         cardRarityPity_ += delta;
@@ -1530,6 +1917,10 @@ void RunState::bumpCardRarityPityForPlayer(PlayerId pid, int delta) {
     }
 }
 
+/*
+    resetCardRarityPityForPlayer 重置稀有卡牌的概率修正值。
+    -pid   目标玩家 ID。
+*/
 void RunState::resetCardRarityPityForPlayer(PlayerId pid) {
     if (!isMultiplayer()) {
         cardRarityPity_ = -5;
@@ -1541,12 +1932,21 @@ void RunState::resetCardRarityPityForPlayer(PlayerId pid) {
     }
 }
 
+/*
+    potionDropChanceForPlayer 查询玩家当前的药水掉落概率。
+    -pid   目标玩家 ID。
+*/
 int RunState::potionDropChanceForPlayer(PlayerId pid) const {
     if (!isMultiplayer()) return potionDropChance_;
     auto it = potionDropChanceByPlayer_.find(pid.value());
     return (it != potionDropChanceByPlayer_.end()) ? it->second : 40;
 }
 
+/*
+    adjustPotionDropChanceForPlayer 调整玩家的药水掉落概率。
+    -pid     目标玩家 ID。
+    -delta   调整量。
+*/
 void RunState::adjustPotionDropChanceForPlayer(PlayerId pid, int delta) {
     if (!isMultiplayer()) {
         potionDropChance_ += delta;

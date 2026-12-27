@@ -40,10 +40,21 @@ int basePotionPrice(PotionRarity r) {
 
 } // namespace
 
+/*
+    generate 生成本次商店的商品和价格。
+    -run   当前单局状态。
+    -rng   本次使用的随机数流。
+*/
 ShopInventory ShopModel::generate(const RunState& run, RngStream& rng) {
     return generateForPlayer(run, run.localPlayerId(), rng);
 }
 
+/*
+    generateForPlayer 生成本次商店的商品和价格。
+    -run   当前单局状态。
+    -pid   目标玩家 ID。
+    -rng   本次使用的随机数流。
+*/
 ShopInventory ShopModel::generateForPlayer(const RunState& run, PlayerId pid, RngStream& rng) {
     ShopInventory shop;
     const auto& db = ContentDatabase::instance();
@@ -130,6 +141,10 @@ ShopInventory ShopModel::generateForPlayer(const RunState& run, PlayerId pid, Rn
     return shop;
 }
 
+/*
+    currentRemovalCost 计算本次商店删牌所需的金币。
+    -run   当前单局状态。
+*/
 int ShopModel::currentRemovalCost(const RunState& run) {
     if (run.player().hasRelic("smiling_mask")) {
         return 50;
@@ -137,10 +152,24 @@ int ShopModel::currentRemovalCost(const RunState& run) {
     return 75 + 25 * run.shopRemovalsUsed();
 }
 
+/*
+    buyCard 购买卡牌。
+    -run     当前单局状态。
+    -shop    当前商店库存。
+    -index   商品下标。
+    返回 交易成功时为 true。
+*/
 bool ShopModel::buyCard(RunState& run, ShopInventory& shop, int index) {
     return buyCardForPlayer(run, run.localPlayerId(), shop, index);
 }
 
+/*
+    buyRelic 购买遗物。
+    -run     当前单局状态。
+    -shop    当前商店库存。
+    -index   商品下标。
+    返回 交易成功时为 true。
+*/
 bool ShopModel::buyRelic(RunState& run, ShopInventory& shop, int index) {
     if (index < 0 || index >= static_cast<int>(shop.relics.size())) return false;
     auto& entry = shop.relics[static_cast<std::size_t>(index)];
@@ -151,6 +180,13 @@ bool ShopModel::buyRelic(RunState& run, ShopInventory& shop, int index) {
     return true;
 }
 
+/*
+    buyPotion 购买药水。
+    -run     当前单局状态。
+    -shop    当前商店库存。
+    -index   商品下标。
+    返回 交易成功时为 true。
+*/
 bool ShopModel::buyPotion(RunState& run, ShopInventory& shop, int index) {
     if (index < 0 || index >= static_cast<int>(shop.potions.size())) return false;
     auto& entry = shop.potions[static_cast<std::size_t>(index)];
@@ -162,6 +198,13 @@ bool ShopModel::buyPotion(RunState& run, ShopInventory& shop, int index) {
     return true;
 }
 
+/*
+    removeCard 支付金币并从牌组移除指定卡牌。
+    -run       当前单局状态。
+    -shop      当前商店库存。
+    -cardUid   要移除的卡牌实例 ID。
+    返回 删牌成功时为 true。
+*/
 bool ShopModel::removeCard(RunState& run, ShopInventory& shop, CardInstanceId cardUid) {
     if (shop.removalUsedThisShop) return false;
     const int price = currentRemovalCost(run);
@@ -173,6 +216,11 @@ bool ShopModel::removeCard(RunState& run, ShopInventory& shop, CardInstanceId ca
     return true;
 }
 
+/*
+    currentRemovalCostForPlayer 计算本次商店删牌所需的金币。
+    -run   当前单局状态。
+    -pid   目标玩家 ID。
+*/
 int ShopModel::currentRemovalCostForPlayer(const RunState& run, PlayerId pid) {
     const Player* p = run.findPlayerById(pid);
     if (!p) p = &run.player();
@@ -180,6 +228,14 @@ int ShopModel::currentRemovalCostForPlayer(const RunState& run, PlayerId pid) {
     return 75 + 25 * run.shopRemovalsUsedForPlayer(pid);
 }
 
+/*
+    buyCardForPlayer 购买卡牌。
+    -run     当前单局状态。
+    -pid     目标玩家 ID。
+    -shop    当前商店库存。
+    -index   商品下标。
+    返回 交易成功时为 true。
+*/
 bool ShopModel::buyCardForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, int index) {
     Player* p = run.findPlayerById(pid);
     if (!p || index < 0 || index >= static_cast<int>(shop.cards.size())) return false;
@@ -192,6 +248,14 @@ bool ShopModel::buyCardForPlayer(RunState& run, PlayerId pid, ShopInventory& sho
     return true;
 }
 
+/*
+    buyRelicForPlayer 购买遗物。
+    -run     当前单局状态。
+    -pid     目标玩家 ID。
+    -shop    当前商店库存。
+    -index   商品下标。
+    返回 交易成功时为 true。
+*/
 bool ShopModel::buyRelicForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, int index) {
     Player* p = run.findPlayerById(pid);
     if (!p || index < 0 || index >= static_cast<int>(shop.relics.size())) return false;
@@ -203,6 +267,14 @@ bool ShopModel::buyRelicForPlayer(RunState& run, PlayerId pid, ShopInventory& sh
     return true;
 }
 
+/*
+    buyPotionForPlayer 购买药水。
+    -run     当前单局状态。
+    -pid     目标玩家 ID。
+    -shop    当前商店库存。
+    -index   商品下标。
+    返回 交易成功时为 true。
+*/
 bool ShopModel::buyPotionForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, int index) {
     Player* p = run.findPlayerById(pid);
     if (!p || index < 0 || index >= static_cast<int>(shop.potions.size())) return false;
@@ -215,6 +287,14 @@ bool ShopModel::buyPotionForPlayer(RunState& run, PlayerId pid, ShopInventory& s
     return true;
 }
 
+/*
+    removeCardForPlayer 支付金币并从牌组移除指定卡牌。
+    -run       当前单局状态。
+    -pid       目标玩家 ID。
+    -shop      当前商店库存。
+    -cardUid   要移除的卡牌实例 ID。
+    返回 删牌成功时为 true。
+*/
 bool ShopModel::removeCardForPlayer(RunState& run, PlayerId pid, ShopInventory& shop, CardInstanceId cardUid) {
     Player* p = run.findPlayerById(pid);
     if (!p || shop.removalUsedThisShop) return false;

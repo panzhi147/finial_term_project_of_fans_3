@@ -25,10 +25,40 @@ struct CombatRewards {
 
 class RewardGenerator {
 public:
+    /*
+        generateCombatRewards 根据战斗类型生成战后奖励。
+        -run       当前单局状态。
+        -isElite   是否为精英战。
+        -isBoss    是否为首领战。
+    */
     static CombatRewards generateCombatRewards(RunState& run, bool isElite, bool isBoss);
+    /*
+        generateCombatRewardsForPlayer 根据战斗类型生成战后奖励。
+        -run       当前单局状态。
+        -pid       目标玩家 ID。
+        -isElite   是否为精英战。
+        -isBoss    是否为首领战。
+    */
     static CombatRewards generateCombatRewardsForPlayer(RunState& run, PlayerId pid, bool isElite, bool isBoss);
+    /*
+        generateTreasureRewards 生成宝箱奖励。
+        -run   当前单局状态。
+    */
     static CombatRewards generateTreasureRewards(RunState& run);
+    /*
+        rollCardRewardChoices 从卡池抽取奖励候选牌。
+        -run             当前单局状态。
+        -count           数量。
+        -guaranteeRare   是否要求稀有牌。
+    */
     static std::vector<CardInstance> rollCardRewardChoices(RunState& run, int count = 3, bool guaranteeRare = false);
+    /*
+        rollCardRewardChoicesForPlayer 从卡池抽取奖励候选牌。
+        -run             当前单局状态。
+        -pid             目标玩家 ID。
+        -count           数量。
+        -guaranteeRare   是否要求稀有牌。
+    */
     static std::vector<CardInstance> rollCardRewardChoicesForPlayer(RunState& run, PlayerId pid, int count = 3, bool guaranteeRare = false);
 };
 

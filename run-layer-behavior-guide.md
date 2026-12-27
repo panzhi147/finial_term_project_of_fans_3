@@ -4,6 +4,8 @@
 
 [API 参考](run-layer-api.md) · [团队分工](team-responsibilities.md) · [配套战斗层行为指南](battle-layer-behavior-guide.md)
 
+下文的选路、领奖和 RUN2 记录流程适用于 `Match`。桌面端继续单人冒险时，`GameSession::restoreAdventure()` 先通过 [SaveManager](run/logic/core/model/SaveManager.h) 读取 JSON 存档，再调用 `RunState::prepareLoadedRoom()` 恢复房间。联机时不写入或删除单人存档。
+
 ## 1. 通用约定
 
 由场景协调者持有 Match。战斗交互层和渲染层借用同一个服务，只有单局层负责销毁。所有服务调用在同一逻辑线程完成。战斗结束、表现结束、结算成功是三个不同的时刻。

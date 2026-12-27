@@ -54,9 +54,23 @@ public:
 	const std::vector<RunPlayer> &party() const;
     ~RunSession();
     RunSession(RunSession&&) noexcept;
+    /*
+        stage 读取当前路线进度。
+        返回 当前楼层编号。
+    */
     int stage() const;
+    /*
+        advanceRoute 在奖励阶段推进一层并返回地图，其他阶段不处理。
+    */
     void advanceRoute();
+    /*
+        awaitingReward 判断当前是否处于战后奖励阶段。
+    */
     bool awaitingReward() const;
+    /*
+        inBattle 检查当前是否持有战斗服务。
+        返回 持有服务时为 true，战斗可能已结束。
+    */
     bool inBattle() const;
 	/*
 	    ended 判断整局冒险是否结束。

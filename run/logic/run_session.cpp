@@ -8,6 +8,15 @@
 #include <utility>
 
 namespace spire {
+/*
+    beginSnapshot 使用战前快照创建战斗服务。
+    -snapshot   战前队伍快照。
+    -config     本场战斗配置。
+    -content    战斗内容库。
+    -effects    战斗效果库。
+    -error      接收失败原因。
+    返回 已有战斗或创建失败时返回 false。
+*/
 bool RunState::beginSnapshot(battle::BattleSnapshot snapshot, battle::BattleConfig config,
                              const battle::ContentRegistry& content, const battle::EffectLibrary& effects,
                              std::string& error) {
@@ -17,6 +26,10 @@ bool RunState::beginSnapshot(battle::BattleSnapshot snapshot, battle::BattleConf
     setPhase(RunPhase::InCombat);
     return true;
 }
+/*
+    closeSnapshot 释放快照战斗服务并切换单局阶段。
+    -next   释放战斗服务后进入的阶段。
+*/
 void RunState::closeSnapshot(RunPhase next) {
     localBattle_.reset();
     setPhase(next);
@@ -176,12 +189,26 @@ RunSession::~RunSession() = default;
 RunSession::RunSession(RunSession&&) noexcept = default;
 const std::vector<RunPlayer>& RunSession::party() const { return state_->snapshotParty_; }
 b::BattleService* RunSession::battle() { return state_->battleService(); }
+/*
+    inBattle 检查当前是否持有战斗服务。
+    返回 持有服务时为 true，战斗可能已结束。
+*/
 bool RunSession::inBattle() const { return state_->battleService() != nullptr; }
 bool RunSession::ended() const {
     return state_->phase() == RunPhase::Victory || state_->phase() == RunPhase::Defeat;
 }
+/*
+    awaitingReward 判断当前是否处于战后奖励阶段。
+*/
 bool RunSession::awaitingReward() const { return state_->phase() == RunPhase::PostCombatReward; }
+/*
+    stage 读取当前路线进度。
+    返回 当前楼层编号。
+*/
 int RunSession::stage() const { return state_->currentFloor(); }
+/*
+    advanceRoute 在奖励阶段推进一层并返回地图，其他阶段不处理。
+*/
 void RunSession::advanceRoute() {
     if (!awaitingReward()) return;
     state_->setCurrentFloor(stage() + 1);

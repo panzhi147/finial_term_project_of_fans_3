@@ -18,20 +18,44 @@ std::vector<std::string> splitEffect(const std::string& s) {
 }
 } // namespace
 
+/*
+    isChoiceAvailable 检查玩家是否满足事件选项的条件。
+    -run      当前单局状态。
+    -choice   事件选项定义。
+*/
 bool EventModel::isChoiceAvailable(const RunState& run, const EventChoiceDef& choice) {
     return isChoiceAvailableForPlayer(run, run.localPlayerId(), choice);
 }
 
+/*
+    isChoiceAvailableForPlayer 检查玩家是否满足事件选项的条件。
+    -run      当前单局状态。
+    -pid      目标玩家 ID。
+    -choice   事件选项定义。
+*/
 bool EventModel::isChoiceAvailableForPlayer(const RunState& run, PlayerId pid, const EventChoiceDef& choice) {
     const Player* p = run.findPlayerById(pid);
     if (!p) p = &run.player();
     return p->gold >= choice.minGold;
 }
 
+/*
+    applyChoice 执行事件选项并记录影响。
+    -run      当前单局状态。
+    -choice   事件选项定义。
+    返回 事件执行结果。
+*/
 EventExecutionResult EventModel::applyChoice(RunState& run, const EventChoiceDef& choice) {
     return applyChoiceForPlayer(run, run.localPlayerId(), choice);
 }
 
+/*
+    applyChoiceForPlayer 执行事件选项并记录影响。
+    -run      当前单局状态。
+    -pid      目标玩家 ID。
+    -choice   事件选项定义。
+    返回 事件执行结果。
+*/
 EventExecutionResult EventModel::applyChoiceForPlayer(RunState& run, PlayerId pid, const EventChoiceDef& choice) {
     EventExecutionResult res;
     Player* actor = run.findPlayerById(pid);
