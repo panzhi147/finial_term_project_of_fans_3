@@ -4,3 +4,5 @@
 **/__pycache__/
 *.vcxproj.user
 /qa-profile/
+/file_of_project/
+cocos2dx/cocos2d-x-cocos2d-x-3.17.zip
