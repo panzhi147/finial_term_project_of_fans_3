@@ -1,0 +1,7 @@
+# GitHub language statistics should reflect the team's implementation.
+third_party/** linguist-vendored
+compat/include/** linguist-generated
+docs/class-atlas.html linguist-generated
+docs/class-map.svg linguist-generated
+docs/appendices/** linguist-documentation
+Resources/** linguist-documentation

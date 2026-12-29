@@ -31,35 +31,37 @@ endif()
 if(NOT EXISTS "${sdk}/external/json/writer.h")
   message(FATAL_ERROR "Set sdk (or COCOS2DX_ROOT_PATH) to a Cocos2d-x tree with RapidJSON headers")
 endif()
-add_subdirectory(battle/logic)
+add_subdirectory(src/battle/logic)
 add_library(battle_logic ALIAS spire_battle)
 target_include_directories(spire_battle BEFORE PUBLIC "${sdk}/external")
 # Each module owns one source tree. Only the six presentation/input targets
 # inherit Cocos headers. The aggregate libraries keep existing linker names.
 add_library(project_headers INTERFACE)
-target_include_directories(project_headers INTERFACE . run/logic global/logic shared application
-  battle/logic/include/spire/battle battle/logic/include)
+target_include_directories(project_headers INTERFACE src src/run/logic src/global/logic src/shared src/application
+  src/battle/logic/include/spire/battle src/battle/logic/include)
 target_link_libraries(project_headers INTERFACE spire_battle)
+# Resolve legacy includes only after the canonical public headers.
+target_include_directories(project_headers INTERFACE compat/include)
 function(layer target directory)
   file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${directory}/*.cpp")
   add_library(${target} OBJECT ${sources})
   target_link_libraries(${target} PRIVATE ${ARGN})
 endfunction()
-layer(run_logic run/logic project_headers)
-layer(global_logic global/logic project_headers)
-layer(shared_infrastructure shared project_headers)
+layer(run_logic src/run/logic project_headers)
+layer(global_logic src/global/logic project_headers)
+layer(shared_infrastructure src/shared project_headers)
 add_library(spire_campaign STATIC $<TARGET_OBJECTS:run_logic> $<TARGET_OBJECTS:global_logic>
   $<TARGET_OBJECTS:shared_infrastructure>)
 target_link_libraries(spire_campaign PUBLIC project_headers)
 if(WIN32)
   target_link_libraries(spire_campaign PUBLIC ws2_32 iphlpapi)
 endif()
-set(tables "${CMAKE_CURRENT_SOURCE_DIR}/battle/logic/data")
+set(tables "${CMAKE_CURRENT_SOURCE_DIR}/src/battle/logic/data")
 if(SPIRE_BUILD_TESTS)
   find_package(Python3 COMPONENTS Interpreter REQUIRED)
-  add_test(NAME layer_boundaries COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/integration/check_layers.py")
+  add_test(NAME layer_boundaries COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/check_layers.py")
   add_test(NAME relay_local COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/server/test_cloud_server.py")
-  add_executable(myspire_tests integration/myspire_tests.cpp)
+  add_executable(myspire_tests tests/integration/myspire_tests.cpp)
   # Keep the battle contract fixture mods/contract.json out of the campaign.
   set(sample "${CMAKE_BINARY_DIR}/myspire-fixture")
   add_custom_target(stage_fixture
@@ -70,14 +72,14 @@ if(SPIRE_BUILD_TESTS)
   target_compile_definitions(myspire_tests PRIVATE SPIRE_DATA_DIR="${sample}/data" SPIRE_SERVER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/server")
   target_link_libraries(myspire_tests PRIVATE spire_campaign)
   add_test(NAME myspire_core COMMAND myspire_tests)
-  add_executable(card_offer_check integration/card_offer_check.cpp)
+  add_executable(card_offer_check tests/integration/card_offer_check.cpp)
   target_link_libraries(card_offer_check PRIVATE spire_campaign)
   add_dependencies(card_offer_check stage_fixture)
   add_test(NAME card_offers COMMAND card_offer_check "${sample}/data")
-  add_executable(coop_battle_check integration/coop_battle_check.cpp)
+  add_executable(coop_battle_check tests/integration/coop_battle_check.cpp)
   target_link_libraries(coop_battle_check PRIVATE spire_campaign)
   add_test(NAME coop_battle_bridge COMMAND coop_battle_check "${tables}")
-  add_executable(team_checks integration/run_battle_check.cpp)
+  add_executable(team_checks tests/integration/run_battle_check.cpp)
   target_link_libraries(team_checks PRIVATE spire_campaign)
   foreach(mode IN ITEMS settlement replay)
     add_test(NAME team_${mode} COMMAND team_checks "${tables}" ${mode})
@@ -96,7 +98,7 @@ if(ANDROID)
   endif()
   add_library(mobile_headers INTERFACE)
   target_include_directories(mobile_headers INTERFACE
-    . battle/interaction battle/logic/include/spire/battle battle/logic/include
+    src src/battle/interaction src/battle/logic/include/spire/battle src/battle/logic/include
     "${COCOS2DX_ROOT_PATH}/external"
     "${COCOS2DX_ROOT_PATH}/cocos"
     "${COCOS2DX_ROOT_PATH}/cocos/audio/include"
@@ -106,13 +108,13 @@ if(ANDROID)
   set(ui_objects)
   foreach(scope IN ITEMS battle run global)
     foreach(role IN ITEMS interaction rendering)
-      layer(${scope}_${role} ${scope}/${role} mobile_headers)
+      layer(${scope}_${role} src/${scope}/${role} mobile_headers)
       list(APPEND ui_objects $<TARGET_OBJECTS:${scope}_${role}>)
     endforeach()
   endforeach()
   add_library(SpireCampaign SHARED
-    application/scenes/SceneNavigator.cpp
-    application/AppDelegate.cpp
+    src/application/scenes/SceneNavigator.cpp
+    src/application/AppDelegate.cpp
     proj.android/app/jni/hellocpp/main.cpp
     ${ui_objects})
   add_subdirectory("${COCOS2DX_ROOT_PATH}/cocos/platform/android" "${ENGINE_BINARY_PATH}/cocos/platform")
@@ -136,8 +138,8 @@ if(NOT EXISTS "${runtime}/libcocos2d.lib")
   message(FATAL_ERROR "Set sdk to the Cocos 3.17 Win32 build directory")
 endif()
 add_library(desktop_headers INTERFACE)
-target_include_directories(desktop_headers INTERFACE battle/interaction battle/logic/include/spire/battle "${sdk}/external" battle/logic/include
-  . "${sdk}" "${sdk}/cocos" "${sdk}/extensions" "${sdk}/cocos/platform"
+target_include_directories(desktop_headers INTERFACE src/battle/interaction src/battle/logic/include/spire/battle "${sdk}/external" src/battle/logic/include
+  src "${sdk}" "${sdk}/cocos" "${sdk}/extensions" "${sdk}/cocos/platform"
   "${sdk}/cocos/platform/win32" "${sdk}/cocos/editor-support" "${sdk}/cocos/audio/include" "${sdk}/external"
   "${sdk}/external/chipmunk/include" "${sdk}/external/bullet/include/bullet"
   "${sdk}/external/win32-specific/gles/include/OGLES" "${sdk}/external/glfw3/include/win32")
@@ -146,11 +148,11 @@ target_compile_definitions(desktop_headers INTERFACE _WINDOWS UNICODE _UNICODE _
 target_link_libraries(desktop_headers INTERFACE spire_campaign "${runtime}/libcocos2d.lib" opengl32)
 foreach(scope IN ITEMS battle run global)
   foreach(role IN ITEMS interaction rendering)
-    layer(${scope}_${role} ${scope}/${role} desktop_headers)
+    layer(${scope}_${role} src/${scope}/${role} desktop_headers)
     list(APPEND ui_objects $<TARGET_OBJECTS:${scope}_${role}>)
   endforeach()
 endforeach()
-add_library(campaign_ui STATIC application/scenes/SceneNavigator.cpp ${ui_objects})
+add_library(campaign_ui STATIC src/application/scenes/SceneNavigator.cpp ${ui_objects})
 target_link_libraries(campaign_ui PUBLIC desktop_headers)
 file(GLOB dlls "${runtime}/*.dll")
 set(SPIRE_WIN32_LEGACY_CRT_DIR "$ENV{SystemRoot}/SysWOW64" CACHE PATH
@@ -185,20 +187,20 @@ add_custom_target(stage_assets
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Resources" "${out}/Resources"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${tables}" "${out}/Resources/data"
   VERBATIM)
-file(GLOB cli_sources CONFIGURE_DEPENDS application/cli/*.cpp)
-add_executable(SpireCampaign WIN32 application/win32/main.cpp application/AppDelegate.cpp ${cli_sources})
+file(GLOB cli_sources CONFIGURE_DEPENDS src/application/cli/*.cpp)
+add_executable(SpireCampaign WIN32 src/application/win32/main.cpp src/application/AppDelegate.cpp ${cli_sources})
 target_link_libraries(SpireCampaign PRIVATE campaign_ui shell32)
 add_dependencies(SpireCampaign stage_assets)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT SpireCampaign)
 set_target_properties(SpireCampaign PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "${out}")
 if(SPIRE_BUILD_TESTS)
-  add_executable(campaign_win32 integration/campaign_win32.cpp integration/event_test.cpp
-    integration/legacy_interfaces.cpp application/AppDelegate.cpp)
+  add_executable(campaign_win32 tests/integration/campaign_win32.cpp tests/integration/event_test.cpp
+    tests/integration/legacy_interfaces.cpp src/application/AppDelegate.cpp)
   target_link_libraries(campaign_win32 PRIVATE campaign_ui)
   add_dependencies(campaign_win32 stage_assets)
   add_test(NAME campaign_win32 COMMAND campaign_win32 WORKING_DIRECTORY "${out}")
   set_tests_properties(campaign_win32 PROPERTIES RUN_SERIAL TRUE TIMEOUT 90)
-  add_executable(qa_win32 battle/QA/tests/interaction_win32.cpp)
+  add_executable(qa_win32 tests/qa/interaction_win32.cpp)
   target_link_libraries(qa_win32 PRIVATE campaign_ui)
   add_dependencies(qa_win32 stage_assets)
   add_test(NAME qa_input COMMAND qa_win32 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")

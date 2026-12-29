@@ -1,0 +1,716 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 3987" width="1680" height="3987" role="img" aria-label="九层与直接继承关系"><rect width="100%" height="100%" fill="#f5f7fa"/>
+<rect x="0" y="0" width="1680" height="154" rx="0" fill="#122e44" stroke="none"/>
+<text x="54" y="42" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#87d8ca">SPIRE CAMPAIGN    /    CODE ATLAS                                     3fa1588</text>
+<text x="51" y="104" font-family="Segoe UI, sans-serif" font-size="47" font-weight="650" fill="#ffffff">项目架构与类继承图</text>
+<text x="900" y="59" font-family="Segoe UI, sans-serif" font-size="21" font-weight="650" fill="#ecf2f9">P  纯虚函数      V  虚函数      R  重写或覆盖</text>
+<text x="900" y="99" font-family="Segoe UI, sans-serif" font-size="19" font-weight="400" fill="#ccdae8">空心三角指向基类。右侧同组的类型分别直接继承它。</text>
+<text x="900" y="130" font-family="Segoe UI, sans-serif" font-size="18" font-weight="400" fill="#ccdae8">多重继承会重复出现。图中选列方法，完整签名见类索引。</text>
+<text x="52" y="208" font-family="Segoe UI, sans-serif" font-size="30" font-weight="650" fill="#122e44">九层分工</text>
+<text x="232" y="206" font-family="Segoe UI, sans-serif" font-size="20" font-weight="400" fill="#486078">按职责列出代表类型或函数。同一场景的方法可以分布在两个目录。</text>
+<rect x="188" y="230" width="469" height="49" rx="9" fill="#135dac" stroke="none"/>
+<text x="208" y="262" font-family="Segoe UI, sans-serif" font-size="21" font-weight="650" fill="#ffffff">逻辑  /  规则与状态</text>
+<rect x="673" y="230" width="469" height="49" rx="9" fill="#097465" stroke="none"/>
+<text x="693" y="262" font-family="Segoe UI, sans-serif" font-size="21" font-weight="650" fill="#ffffff">交互  /  输入与提交</text>
+<rect x="1158" y="230" width="469" height="49" rx="9" fill="#8449a5" stroke="none"/>
+<text x="1178" y="262" font-family="Segoe UI, sans-serif" font-size="21" font-weight="650" fill="#ffffff">渲染  /  画面与反馈</text>
+<text x="54" y="336" font-family="Segoe UI, sans-serif" font-size="24" font-weight="650" fill="#122e44">全局</text>
+<rect x="188" y="291" width="469" height="73" rx="9" fill="#ffffff" stroke="#d2dee7"/>
+<text x="208" y="320" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#135dac">GameSession</text>
+<text x="208" y="347" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#135dac">UserSettings</text>
+<rect x="673" y="291" width="469" height="73" rx="9" fill="#ffffff" stroke="#d2dee7"/>
+<text x="693" y="320" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#097465">TouchInputField</text>
+<text x="693" y="347" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#097465">TitleScene · 交互方法</text>
+<rect x="1158" y="291" width="469" height="73" rx="9" fill="#ffffff" stroke="#d2dee7"/>
+<text x="1178" y="320" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#8449a5">TitleScene</text>
+<text x="1178" y="347" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#8449a5">MultiplayerLobbyScene</text>
+<text x="54" y="419" font-family="Segoe UI, sans-serif" font-size="24" font-weight="650" fill="#122e44">单局</text>
+<rect x="188" y="374" width="469" height="73" rx="9" fill="#ffffff" stroke="#d2dee7"/>
+<text x="208" y="403" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#135dac">RunState</text>
+<text x="208" y="430" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#135dac">ShopModel</text>
+<rect x="673" y="374" width="469" height="73" rx="9" fill="#ffffff" stroke="#d2dee7"/>
+<text x="693" y="403" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#097465">bindMapInput()</text>
+<text x="693" y="430" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#097465">ShopScene · 交互方法</text>
+<rect x="1158" y="374" width="469" height="73" rx="9" fill="#ffffff" stroke="#d2dee7"/>
+<text x="1178" y="403" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#8449a5">MapScene</text>
+<text x="1178" y="430" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#8449a5">ShopScene</text>
+<text x="54" y="502" font-family="Segoe UI, sans-serif" font-size="24" font-weight="650" fill="#122e44">战斗</text>
+<rect x="188" y="457" width="469" height="73" rx="9" fill="#ffffff" stroke="#d2dee7"/>
+<text x="208" y="486" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#135dac">BattleService</text>
+<text x="208" y="513" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#135dac">CombatEngine</text>
+<rect x="673" y="457" width="469" height="73" rx="9" fill="#ffffff" stroke="#d2dee7"/>
+<text x="693" y="486" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#097465">CombatScene</text>
+<text x="693" y="513" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#097465">BattleInteractionLayer</text>
+<rect x="1158" y="457" width="469" height="73" rx="9" fill="#ffffff" stroke="#d2dee7"/>
+<text x="1178" y="486" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#8449a5">BattleRenderer</text>
+<text x="1178" y="513" font-family="Consolas, monospace" font-size="20" font-weight="650" fill="#8449a5">Playback</text>
+<text x="52" y="594" font-family="Consolas, monospace" font-size="23" font-weight="650" fill="#135dac">01</text>
+<text x="110" y="594" font-family="Segoe UI, sans-serif" font-size="28" font-weight="650" fill="#122e44">会话与战斗对象</text>
+<rect x="52" y="616" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="358">
+<text x="69" y="639" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">两套客户端共用会话</text>
+<text x="69" y="668" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">GameSession</text>
+<text x="69" y="697" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  saveFilePath()</text>
+</g>
+<path d="M359 668l16 -9v18z M375 668h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="400" y="624" width="417" height="89" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="457">
+<text x="412.0" y="657.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">Console</text>
+</g>
+<g data-id="461">
+<text x="412.0" y="691.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SceneNavigator</text>
+</g>
+<rect x="854" y="616" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="64">
+<text x="871" y="639" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">角色与怪物共享属性</text>
+<text x="871" y="668" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">Combatant</text>
+<text x="871" y="697" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">V  ~Combatant()</text>
+</g>
+<path d="M1161 668l16 -9v18z M1177 668h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="1202" y="624" width="417" height="89" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="67">
+<text x="1214.0" y="657.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">Player</text>
+</g>
+<g data-id="69">
+<text x="1214.0" y="691.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">Monster</text>
+</g>
+<rect x="52" y="735" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="0">
+<text x="69" y="758" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">动作接口与模板基类</text>
+<text x="69" y="787" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">IAction</text>
+<text x="69" y="816" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  typeName()</text>
+</g>
+<path d="M359 787l16 -9v18z M375 787h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="400" y="743" width="417" height="89" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="1">
+<text x="412.0" y="780.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ActionBase</text>
+<text x="412.0" y="809.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#097465">R  typeName()</text>
+</g>
+<rect x="854" y="735" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="25">
+<text x="871" y="758" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">状态回调</text>
+<text x="871" y="787" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">IState</text>
+<text x="871" y="816" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  stateId()</text>
+</g>
+<path d="M1161 787l16 -9v18z M1177 787h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="1202" y="743" width="417" height="89" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="26">
+<text x="1214.0" y="780.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">LambdaState</text>
+<text x="1214.0" y="809.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#097465">R  stateId()</text>
+</g>
+<text x="52" y="904" font-family="Consolas, monospace" font-size="23" font-weight="650" fill="#135dac">02</text>
+<text x="110" y="904" font-family="Segoe UI, sans-serif" font-size="28" font-weight="650" fill="#122e44">战斗输入与呈现</text>
+<text x="525" y="904" font-family="Segoe UI, sans-serif" font-size="19" font-weight="400" fill="#486078">CombatScene 还继承 cocos2d::Scene。BattleRenderer 同时实现两个接口。</text>
+<rect x="52" y="926" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="329">
+<text x="69" y="949" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">战斗结束与放弃</text>
+<text x="69" y="978" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">IBattleSessionFlow</text>
+<text x="69" y="1007" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  requestAbandonBattle()</text>
+</g>
+<path d="M359 978l16 -9v18z M375 978h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="400" y="934" width="417" height="89" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="342">
+<text x="412.0" y="971.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CombatScene</text>
+<text x="412.0" y="1000.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#097465">R  requestAbandonBattle()</text>
+</g>
+<rect x="854" y="926" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="328">
+<text x="871" y="949" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">主牌组数据</text>
+<text x="871" y="978" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">IDeckViewData</text>
+<text x="871" y="1007" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  getDeckCards()</text>
+</g>
+<path d="M1161 978l16 -9v18z M1177 978h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="1202" y="934" width="417" height="89" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="342">
+<text x="1214.0" y="971.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CombatScene</text>
+<text x="1214.0" y="1000.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#097465">R  getDeckCards()</text>
+</g>
+<rect x="52" y="1045" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="334">
+<text x="69" y="1068" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">暂停与导航</text>
+<text x="69" y="1097" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">IGameFlowHandler</text>
+<text x="69" y="1126" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  onPauseRequested()</text>
+</g>
+<path d="M359 1097l16 -9v18z M375 1097h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="400" y="1053" width="417" height="89" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="342">
+<text x="412.0" y="1090.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CombatScene</text>
+<text x="412.0" y="1119.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#097465">R  onPauseRequested()</text>
+</g>
+<rect x="854" y="1045" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="339">
+<text x="871" y="1068" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">指针与滚轮</text>
+<text x="871" y="1097" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">IBattleInputHandler</text>
+<text x="871" y="1126" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  onPointerDown()</text>
+</g>
+<path d="M1161 1097l16 -9v18z M1177 1097h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="1202" y="1053" width="417" height="89" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="341">
+<text x="1214.0" y="1090.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BattleInteractionLayer::Impl</text>
+<text x="1214.0" y="1119.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#097465">R  onPointerDown()</text>
+</g>
+<rect x="52" y="1164" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="326">
+<text x="69" y="1187" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">命中检测</text>
+<text x="69" y="1216" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">IBattleLayoutQuery</text>
+<text x="69" y="1245" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  hitEntity()</text>
+</g>
+<path d="M359 1216l16 -9v18z M375 1216h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="400" y="1172" width="417" height="89" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="347">
+<text x="412.0" y="1209.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BattleRenderer</text>
+<text x="412.0" y="1238.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#097465">R  hitEntity()</text>
+</g>
+<rect x="854" y="1164" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="327">
+<text x="871" y="1187" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">拖动与提示</text>
+<text x="871" y="1216" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">IBattleUiFeedback</text>
+<text x="871" y="1245" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  setHoveredActor()</text>
+</g>
+<path d="M1161 1216l16 -9v18z M1177 1216h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="1202" y="1172" width="417" height="89" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="347">
+<text x="1214.0" y="1209.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BattleRenderer</text>
+<text x="1214.0" y="1238.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#097465">R  setHoveredActor()</text>
+</g>
+<text x="52" y="1333" font-family="Consolas, monospace" font-size="23" font-weight="650" fill="#135dac">03</text>
+<text x="110" y="1333" font-family="Segoe UI, sans-serif" font-size="28" font-weight="650" fill="#122e44">通信与内容</text>
+<rect x="52" y="1355" width="774" height="125" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="446">
+<text x="69" y="1378" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">指令与快照</text>
+<text x="69" y="1407" font-family="Consolas, monospace" font-size="21.2" font-weight="650" fill="#097465">IMultiplayerTransport</text>
+<text x="69" y="1436" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  mode()</text>
+</g>
+<path d="M359 1417l16 -9v18z M375 1417h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="400" y="1363" width="417" height="109" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="447">
+<text x="412.0" y="1389.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">LocalLoopbackTransport</text>
+</g>
+<g data-id="452">
+<text x="412.0" y="1423.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">NetMultiplayerTransport</text>
+</g>
+<g data-id="454">
+<text x="412.0" y="1457.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SharedNetTransportAdapter</text>
+</g>
+<rect x="854" y="1355" width="774" height="125" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="443">
+<text x="871" y="1378" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">内容查询</text>
+<text x="871" y="1407" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">IContentCatalog</text>
+<text x="871" y="1436" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  playableCharacters()</text>
+</g>
+<path d="M1161 1417l16 -9v18z M1177 1417h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="1202" y="1363" width="417" height="109" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="438">
+<text x="1214.0" y="1410.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">PlaceholderContentCatalog</text>
+<text x="1214.0" y="1439.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#097465">R  playableCharacters()</text>
+</g>
+<text x="52" y="1544" font-family="Consolas, monospace" font-size="23" font-weight="650" fill="#135dac">04</text>
+<text x="110" y="1544" font-family="Segoe UI, sans-serif" font-size="28" font-weight="650" fill="#122e44">平台与外部基类</text>
+<rect x="52" y="1566" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<text x="69" y="1589" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">私有继承</text>
+<text x="69" y="1618" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#135dac">cocos2d::Application</text>
+<text x="69" y="1647" font-family="Segoe UI, sans-serif" font-size="17" font-weight="400" fill="#486078">外部类型</text>
+<path d="M359 1618l16 -9v18z M375 1618h25" fill="none" stroke="#135dac" stroke-width="2"/>
+<rect x="400" y="1574" width="417" height="89" rx="9" fill="#edf4fd" stroke="none"/>
+<g data-id="456">
+<text x="412.0" y="1611.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">AppDelegate</text>
+<text x="412.0" y="1640.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#135dac">R  initGLContextAttrs()</text>
+</g>
+<rect x="854" y="1566" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<text x="871" y="1589" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">Android 入口</text>
+<text x="871" y="1618" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#135dac">Cocos2dxActivity</text>
+<text x="871" y="1647" font-family="Segoe UI, sans-serif" font-size="17" font-weight="400" fill="#486078">外部类型</text>
+<path d="M1161 1618l16 -9v18z M1177 1618h25" fill="none" stroke="#135dac" stroke-width="2"/>
+<rect x="1202" y="1574" width="417" height="89" rx="9" fill="#edf4fd" stroke="none"/>
+<g data-id="462">
+<text x="1214.0" y="1611.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">AppActivity</text>
+<text x="1214.0" y="1640.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#135dac">R  onCreate()</text>
+</g>
+<rect x="52" y="1685" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<text x="69" y="1708" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">移动端输入框</text>
+<text x="69" y="1737" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#135dac">ui::EditBoxDelegate</text>
+<text x="69" y="1766" font-family="Segoe UI, sans-serif" font-size="17" font-weight="400" fill="#486078">外部类型</text>
+<path d="M359 1737l16 -9v18z M375 1737h25" fill="none" stroke="#135dac" stroke-width="2"/>
+<rect x="400" y="1693" width="417" height="89" rx="9" fill="#edf4fd" stroke="none"/>
+<g data-id="359">
+<text x="412.0" y="1730.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">MobileEditBoxDelegate</text>
+<text x="412.0" y="1759.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#135dac">R  editBoxEditingDidBegin()</text>
+</g>
+<rect x="854" y="1685" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<text x="871" y="1708" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">命令行输出</text>
+<text x="871" y="1737" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#135dac">std::streambuf</text>
+<text x="871" y="1766" font-family="Segoe UI, sans-serif" font-size="17" font-weight="400" fill="#486078">外部类型</text>
+<path d="M1161 1737l16 -9v18z M1177 1737h25" fill="none" stroke="#135dac" stroke-width="2"/>
+<rect x="1202" y="1693" width="417" height="89" rx="9" fill="#edf4fd" stroke="none"/>
+<g data-id="460">
+<text x="1214.0" y="1730.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">Output</text>
+<text x="1214.0" y="1759.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#135dac">R  sync()</text>
+</g>
+<rect x="52" y="1804" width="774" height="105" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<text x="69" y="1827" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">战斗交互层</text>
+<text x="69" y="1856" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#135dac">cocos2d::Layer</text>
+<text x="69" y="1885" font-family="Segoe UI, sans-serif" font-size="17" font-weight="400" fill="#486078">外部类型</text>
+<path d="M359 1856l16 -9v18z M375 1856h25" fill="none" stroke="#135dac" stroke-width="2"/>
+<rect x="400" y="1812" width="417" height="89" rx="9" fill="#edf4fd" stroke="none"/>
+<g data-id="336">
+<text x="412.0" y="1849.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BattleInteractionLayer</text>
+<text x="412.0" y="1878.5" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#135dac">R  init()</text>
+</g>
+<text x="52" y="1973" font-family="Consolas, monospace" font-size="23" font-weight="650" fill="#135dac">05</text>
+<text x="110" y="1973" font-family="Segoe UI, sans-serif" font-size="28" font-weight="650" fill="#122e44">场景与控件</text>
+<text x="525" y="1973" font-family="Segoe UI, sans-serif" font-size="19" font-weight="400" fill="#486078">Cocos2d-x 中 Scene 与 Layer 也继承 Node。这里只统计项目直接声明的关系。</text>
+<rect x="52" y="1995" width="1576" height="145" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<text x="69" y="2018" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">场景</text>
+<text x="69" y="2047" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#135dac">cocos2d::Scene</text>
+<text x="69" y="2076" font-family="Segoe UI, sans-serif" font-size="17" font-weight="400" fill="#486078">外部类型</text>
+<path d="M388 2067l16 -9v18z M404 2067h25" fill="none" stroke="#135dac" stroke-width="2"/>
+<rect x="429" y="2003" width="1190" height="129" rx="9" fill="#edf4fd" stroke="none"/>
+<g data-id="342">
+<text x="441.0" y="2032.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CombatScene</text>
+</g>
+<g data-id="365">
+<text x="737.0" y="2032.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">MultiplayerLobbyScene</text>
+</g>
+<g data-id="368">
+<text x="1033.0" y="2032.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TitleScene</text>
+</g>
+<g data-id="422">
+<text x="1329.0" y="2032.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">EventScene</text>
+</g>
+<g data-id="423">
+<text x="441.0" y="2073.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">GameOverScene</text>
+</g>
+<g data-id="424">
+<text x="737.0" y="2073.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">MapScene</text>
+</g>
+<g data-id="425">
+<text x="1033.0" y="2073.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">NeowScene</text>
+</g>
+<g data-id="426">
+<text x="1329.0" y="2073.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">RestScene</text>
+</g>
+<g data-id="427">
+<text x="441.0" y="2114.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ShopScene</text>
+</g>
+<g data-id="430">
+<text x="737.0" y="2114.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TreasureScene</text>
+</g>
+<rect x="52" y="2154" width="1576" height="145" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<text x="69" y="2177" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">直接继承 Node 的控件</text>
+<text x="69" y="2206" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#135dac">cocos2d::Node</text>
+<text x="69" y="2235" font-family="Segoe UI, sans-serif" font-size="17" font-weight="400" fill="#486078">外部类型</text>
+<path d="M388 2226l16 -9v18z M404 2226h25" fill="none" stroke="#135dac" stroke-width="2"/>
+<rect x="429" y="2162" width="1190" height="129" rx="9" fill="#edf4fd" stroke="none"/>
+<g data-id="350">
+<text x="441.0" y="2191.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CombatantNode</text>
+</g>
+<g data-id="352">
+<text x="737.0" y="2191.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CombatTooltip</text>
+</g>
+<g data-id="353">
+<text x="1033.0" y="2191.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">HandView</text>
+</g>
+<g data-id="356">
+<text x="1329.0" y="2191.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TargetingArrow</text>
+</g>
+<g data-id="360">
+<text x="441.0" y="2232.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TouchInputField</text>
+</g>
+<g data-id="370">
+<text x="737.0" y="2232.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">PauseMenuOverlay</text>
+</g>
+<g data-id="420">
+<text x="1033.0" y="2232.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">RouteMap</text>
+</g>
+<g data-id="433">
+<text x="1329.0" y="2232.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CardNode</text>
+</g>
+<g data-id="435">
+<text x="441.0" y="2273.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DeckViewerOverlay</text>
+</g>
+<g data-id="436">
+<text x="737.0" y="2273.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">RewardOverlay</text>
+</g>
+<g data-id="437">
+<text x="1033.0" y="2273.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TopHudBar</text>
+</g>
+<text x="52" y="2363" font-family="Consolas, monospace" font-size="23" font-weight="650" fill="#135dac">06</text>
+<text x="110" y="2363" font-family="Segoe UI, sans-serif" font-size="28" font-weight="650" fill="#122e44">规则的具体实现</text>
+<rect x="52" y="2385" width="1576" height="473" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="1">
+<text x="69" y="2408" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">每个动作传入自身与 CombatEngine</text>
+<text x="69" y="2437" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">ActionBase</text>
+<text x="69" y="2466" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">R  typeName()</text>
+</g>
+<path d="M388 2621l16 -9v18z M404 2621h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="429" y="2393" width="1190" height="457" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="32">
+<text x="441.0" y="2422.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DamageAction</text>
+</g>
+<g data-id="33">
+<text x="835.6666666666667" y="2422.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DamageAllEnemiesAction</text>
+</g>
+<g data-id="34">
+<text x="1230.3333333333335" y="2422.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">RandomEnemyDamageAction</text>
+</g>
+<g data-id="35">
+<text x="441.0" y="2463.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">GainBlockAction</text>
+</g>
+<g data-id="36">
+<text x="835.6666666666667" y="2463.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ApplyPowerAction</text>
+</g>
+<g data-id="37">
+<text x="1230.3333333333335" y="2463.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DrawCardsAction</text>
+</g>
+<g data-id="38">
+<text x="441.0" y="2504.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">HealAction</text>
+</g>
+<g data-id="39">
+<text x="835.6666666666667" y="2504.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">GainEnergyAction</text>
+</g>
+<g data-id="41">
+<text x="1230.3333333333335" y="2504.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">AddTempCardAction</text>
+</g>
+<g data-id="42">
+<text x="441.0" y="2545.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ExhaustRandomHandAction</text>
+</g>
+<g data-id="43">
+<text x="835.6666666666667" y="2545.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DiscardRandomHandAction</text>
+</g>
+<g data-id="44">
+<text x="1230.3333333333335" y="2545.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ApplyPoisonAction</text>
+</g>
+<g data-id="45">
+<text x="441.0" y="2586.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">PiercingWailAction</text>
+</g>
+<g data-id="46">
+<text x="835.6666666666667" y="2586.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">UpgradeHandAction</text>
+</g>
+<g data-id="47">
+<text x="1230.3333333333335" y="2586.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">RequestCardChoiceAction</text>
+</g>
+<g data-id="48">
+<text x="441.0" y="2627.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">FinishCardPlayAction</text>
+</g>
+<g data-id="49">
+<text x="835.6666666666667" y="2627.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BaneSecondHitAction</text>
+</g>
+<g data-id="50">
+<text x="1230.3333333333335" y="2627.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BodySlamAction</text>
+</g>
+<g data-id="51">
+<text x="441.0" y="2668.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">EntrenchAction</text>
+</g>
+<g data-id="52">
+<text x="835.6666666666667" y="2668.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">EnemyExecuteIntentAction</text>
+</g>
+<g data-id="53">
+<text x="1230.3333333333335" y="2668.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">FinishEnemyTurnAction</text>
+</g>
+<g data-id="54">
+<text x="441.0" y="2709.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SummonOstyAction</text>
+</g>
+<g data-id="55">
+<text x="835.6666666666667" y="2709.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">GainStarsAction</text>
+</g>
+<g data-id="56">
+<text x="1230.3333333333335" y="2709.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ForgeAction</text>
+</g>
+<g data-id="57">
+<text x="441.0" y="2750.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DoubleForgeAction</text>
+</g>
+<g data-id="58">
+<text x="835.6666666666667" y="2750.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SummonForthAction</text>
+</g>
+<g data-id="59">
+<text x="1230.3333333333335" y="2750.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BuffAllMonstersAction</text>
+</g>
+<g data-id="60">
+<text x="441.0" y="2791.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DoomCheckAction</text>
+</g>
+<g data-id="61">
+<text x="835.6666666666667" y="2791.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">UpgradeAllCombatCardsAction</text>
+</g>
+<g data-id="62">
+<text x="1230.3333333333335" y="2791.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">HandOfGreedCheckAction</text>
+</g>
+<g data-id="63">
+<text x="441.0" y="2832.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TempStrengthDownAction</text>
+</g>
+<g data-id="227">
+<text x="835.6666666666667" y="2832.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">FeedCheckAction</text>
+</g>
+<rect x="52" y="2872" width="1576" height="145" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="129">
+<text x="69" y="2895" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">药水效果</text>
+<text x="69" y="2924" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">IPotionEffect</text>
+<text x="69" y="2953" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  executeInCombat()</text>
+<text x="69" y="2976" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">V  canUseOutsideCombat()</text>
+<text x="69" y="2999" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">V  supportsAllyThrow()</text>
+</g>
+<path d="M388 2944l16 -9v18z M404 2944h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="429" y="2880" width="1190" height="129" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="311">
+<text x="441.0" y="2909.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">FirePotion</text>
+</g>
+<g data-id="312">
+<text x="737.0" y="2909.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BlockPotion</text>
+</g>
+<g data-id="313">
+<text x="1033.0" y="2909.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">StrengthPotion</text>
+</g>
+<g data-id="314">
+<text x="1329.0" y="2909.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DexterityPotion</text>
+</g>
+<g data-id="315">
+<text x="441.0" y="2950.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">WeakPotion</text>
+</g>
+<g data-id="316">
+<text x="737.0" y="2950.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">FearPotion</text>
+</g>
+<g data-id="317">
+<text x="1033.0" y="2950.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">EnergyPotion</text>
+</g>
+<g data-id="318">
+<text x="1329.0" y="2950.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SwiftPotion</text>
+</g>
+<g data-id="319">
+<text x="441.0" y="2991.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BloodPotion</text>
+</g>
+<g data-id="320">
+<text x="737.0" y="2991.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">FairyPotion</text>
+</g>
+<rect x="52" y="3031" width="1576" height="801" rx="9" fill="#ffffff" stroke="#cddbe4"/>
+<g data-id="127">
+<text x="69" y="3054" font-family="Segoe UI, sans-serif" font-size="16" font-weight="400" fill="#486078">怪物行动策略</text>
+<text x="69" y="3083" font-family="Consolas, monospace" font-size="22" font-weight="650" fill="#097465">IMonsterAI</text>
+<text x="69" y="3112" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">P  rollNextMove()</text>
+<text x="69" y="3135" font-family="Consolas, monospace" font-size="17" font-weight="400" fill="#486078">V  onCombatStart()</text>
+</g>
+<path d="M388 3431l16 -9v18z M404 3431h25" fill="none" stroke="#097465" stroke-width="2"/>
+<rect x="429" y="3039" width="1190" height="785" rx="9" fill="#ecf5f2" stroke="none"/>
+<g data-id="237">
+<text x="441.0" y="3068.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">JawWormAI</text>
+</g>
+<g data-id="238">
+<text x="737.0" y="3068.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CultistAI</text>
+</g>
+<g data-id="239">
+<text x="1033.0" y="3068.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">LouseAI</text>
+</g>
+<g data-id="240">
+<text x="1329.0" y="3068.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">RedLouseAI</text>
+</g>
+<g data-id="241">
+<text x="441.0" y="3109.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">GreenLouseAI</text>
+</g>
+<g data-id="242">
+<text x="737.0" y="3109.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">AcidSlimeAI</text>
+</g>
+<g data-id="243">
+<text x="1033.0" y="3109.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">AcidSlimeMAI</text>
+</g>
+<g data-id="244">
+<text x="1329.0" y="3109.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">AcidSlimeLAI</text>
+</g>
+<g data-id="245">
+<text x="441.0" y="3150.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SpikeSlimeAI</text>
+</g>
+<g data-id="246">
+<text x="737.0" y="3150.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SpikeSlimeMAI</text>
+</g>
+<g data-id="247">
+<text x="1033.0" y="3150.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SpikeSlimeLAI</text>
+</g>
+<g data-id="248">
+<text x="1329.0" y="3150.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">FungiBeastAI</text>
+</g>
+<g data-id="249">
+<text x="441.0" y="3191.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">LooterAI</text>
+</g>
+<g data-id="250">
+<text x="737.0" y="3191.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">GremlinNobAI</text>
+</g>
+<g data-id="251">
+<text x="1033.0" y="3191.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">LagavulinAI</text>
+</g>
+<g data-id="252">
+<text x="1329.0" y="3191.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SentryAI</text>
+</g>
+<g data-id="253">
+<text x="441.0" y="3232.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SlimeBossAI</text>
+</g>
+<g data-id="254">
+<text x="737.0" y="3232.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">GuardianAI</text>
+</g>
+<g data-id="255">
+<text x="1033.0" y="3232.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">HexaghostAI</text>
+</g>
+<g data-id="256">
+<text x="1329.0" y="3232.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">VineShamblerAI</text>
+</g>
+<g data-id="257">
+<text x="441.0" y="3273.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">FogmogAI</text>
+</g>
+<g data-id="258">
+<text x="737.0" y="3273.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">MawlerAI</text>
+</g>
+<g data-id="259">
+<text x="1033.0" y="3273.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CrabSpiderAI</text>
+</g>
+<g data-id="260">
+<text x="1329.0" y="3273.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SeapunkAI</text>
+</g>
+<g data-id="261">
+<text x="441.0" y="3314.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ByrdonisAI</text>
+</g>
+<g data-id="262">
+<text x="737.0" y="3314.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CoralSwarmAI</text>
+</g>
+<g data-id="263">
+<text x="1033.0" y="3314.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">KinFollowerAI</text>
+</g>
+<g data-id="264">
+<text x="1329.0" y="3314.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CeremonialBeastAI</text>
+</g>
+<g data-id="265">
+<text x="441.0" y="3355.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">KinPriestAI</text>
+</g>
+<g data-id="266">
+<text x="737.0" y="3355.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">WaterfallGiantAI</text>
+</g>
+<g data-id="267">
+<text x="1033.0" y="3355.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BlueSlaverAI</text>
+</g>
+<g data-id="268">
+<text x="1329.0" y="3355.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">RedSlaverAI</text>
+</g>
+<g data-id="269">
+<text x="441.0" y="3396.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">MadGremlinAI</text>
+</g>
+<g data-id="270">
+<text x="737.0" y="3396.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SneakyGremlinAI</text>
+</g>
+<g data-id="271">
+<text x="1033.0" y="3396.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ShieldGremlinAI</text>
+</g>
+<g data-id="272">
+<text x="1329.0" y="3396.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">GremlinWizardAI</text>
+</g>
+<g data-id="273">
+<text x="441.0" y="3437.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SnappingJaxfruitAI</text>
+</g>
+<g data-id="274">
+<text x="737.0" y="3437.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ShrinkerBeetleAI</text>
+</g>
+<g data-id="275">
+<text x="1033.0" y="3437.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CubexConstructAI</text>
+</g>
+<g data-id="276">
+<text x="1329.0" y="3437.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">FossilStalkerAI</text>
+</g>
+<g data-id="277">
+<text x="441.0" y="3478.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BygoneEffigyAI</text>
+</g>
+<g data-id="278">
+<text x="737.0" y="3478.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TerrorEelAI</text>
+</g>
+<g data-id="279">
+<text x="1033.0" y="3478.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ByrdAI</text>
+</g>
+<g data-id="280">
+<text x="1329.0" y="3478.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ChosenAI</text>
+</g>
+<g data-id="281">
+<text x="441.0" y="3519.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ShelledParasiteAI</text>
+</g>
+<g data-id="282">
+<text x="737.0" y="3519.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SphericGuardianAI</text>
+</g>
+<g data-id="283">
+<text x="1033.0" y="3519.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SnakePlantAI</text>
+</g>
+<g data-id="284">
+<text x="1329.0" y="3519.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">CenturionAI</text>
+</g>
+<g data-id="285">
+<text x="441.0" y="3560.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">MysticAI</text>
+</g>
+<g data-id="286">
+<text x="737.0" y="3560.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SneckoAI</text>
+</g>
+<g data-id="287">
+<text x="1033.0" y="3560.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">GremlinLeaderAI</text>
+</g>
+<g data-id="288">
+<text x="1329.0" y="3560.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BookOfStabbingAI</text>
+</g>
+<g data-id="289">
+<text x="441.0" y="3601.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TaskmasterAI</text>
+</g>
+<g data-id="290">
+<text x="737.0" y="3601.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BronzeOrbAI</text>
+</g>
+<g data-id="291">
+<text x="1033.0" y="3601.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">BronzeAutomatonAI</text>
+</g>
+<g data-id="292">
+<text x="1329.0" y="3601.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TheChampAI</text>
+</g>
+<g data-id="293">
+<text x="441.0" y="3642.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TorchHeadAI</text>
+</g>
+<g data-id="294">
+<text x="737.0" y="3642.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TheCollectorAI</text>
+</g>
+<g data-id="295">
+<text x="1033.0" y="3642.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">OrbWalkerAI</text>
+</g>
+<g data-id="296">
+<text x="1329.0" y="3642.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">SpikerAI</text>
+</g>
+<g data-id="297">
+<text x="441.0" y="3683.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">RepulsorAI</text>
+</g>
+<g data-id="298">
+<text x="737.0" y="3683.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ExploderAI</text>
+</g>
+<g data-id="299">
+<text x="1033.0" y="3683.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">WrithingMassAI</text>
+</g>
+<g data-id="300">
+<text x="1329.0" y="3683.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DarklingAI</text>
+</g>
+<g data-id="301">
+<text x="441.0" y="3724.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TransientAI</text>
+</g>
+<g data-id="302">
+<text x="737.0" y="3724.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">GiantHeadAI</text>
+</g>
+<g data-id="303">
+<text x="1033.0" y="3724.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">NemesisAI</text>
+</g>
+<g data-id="304">
+<text x="1329.0" y="3724.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DaggerMinionAI</text>
+</g>
+<g data-id="305">
+<text x="441.0" y="3765.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">ReptomancerAI</text>
+</g>
+<g data-id="306">
+<text x="737.0" y="3765.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">AwakenedOneAI</text>
+</g>
+<g data-id="307">
+<text x="1033.0" y="3765.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">TimeEaterAI</text>
+</g>
+<g data-id="308">
+<text x="1329.0" y="3765.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DonuAI</text>
+</g>
+<g data-id="309">
+<text x="441.0" y="3806.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DecaAI</text>
+</g>
+<g data-id="310">
+<text x="737.0" y="3806.5" font-family="Consolas, monospace" font-size="19" font-weight="650" fill="#122e44">DeclarativeMonsterAI</text>
+</g>
+<rect x="52" y="3867" width="1576" height="80" rx="9" fill="#122e44" stroke="none"/>
+<text x="76" y="3900" font-family="Segoe UI, sans-serif" font-size="20" font-weight="400" fill="#ffffff">158 条直接继承关系  ·  仅统计项目端声明  ·  模板按基类汇总  ·  图中的 C++ 继承除特别注明外均为 public</text>
+<text x="76" y="3928" font-family="Segoe UI, sans-serif" font-size="18" font-weight="400" fill="#ccdae8">独立类型与未实现接口可查 class-atlas.html。云中继通过协议与客户端通信，没有跨语言继承。</text>
+</svg>

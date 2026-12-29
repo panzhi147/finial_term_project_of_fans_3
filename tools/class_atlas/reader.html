@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpireCampaign · 项目架构与类图</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142f45;--fg:#1f374a;--sub:#50677b;--line:#d6e0e8;--paper:#fff;--bg:#f3f6fa;--blue:#135dac;--teal:#08715f;--mauve:#82459f;--mono:Consolas,"SFMono-Regular","Liberation Mono",monospace}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+button,input,select{font:inherit;color:inherit}button,a,summary{cursor:pointer}
+button{background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:6px 12px;text-align:left;overflow-wrap:anywhere}
+button:hover,button:focus-visible,button[aria-pressed=true]{border-color:var(--blue);color:var(--blue);background:#e9f3ff}
+a{color:var(--blue);text-decoration:none;overflow-wrap:anywhere}a:hover{text-decoration:underline}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #e89123;outline-offset:2px}
+h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:.5px}h2{font-size:23px}h3{font-size:17px}
+code,.mono{font-family:var(--mono);overflow-wrap:anywhere}
+small,.small{font-size:13px;color:var(--sub)}.muted{color:var(--sub)}
+header{background:#122e44;color:white}
+.wrap{width:min(1430px,96%);margin:auto;padding:0 15px}
+.bar,nav,.row,.head,.tools,.flow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar,.head{justify-content:space-between}.bar{padding:22px 0 18px}
+.brand{font:600 13px var(--mono);color:#90dacc;letter-spacing:2px;margin-bottom:5px}
+#search{width:min(430px,100%);font-size:16px;padding:11px 14px;border-radius:8px;border:1px solid #8ba1b2;background:#fff;color:var(--fg)}
+nav{gap:20px}nav a{color:#cedce8;padding:10px 3px 12px;font-weight:600;border-bottom:3px solid transparent}
+nav a[aria-current=page],nav a:hover{color:#fff;border-color:#80dbc6;text-decoration:none}
+main{padding-top:24px!important;padding-bottom:44px!important}
+.intro{margin-bottom:17px}.intro p{margin-top:4px}
+.grid,.extras,.relation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.grid{margin:14px 0}.box,.tile,.sheet,.list,.rel{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:17px;min-width:0}
+.tile{border-top:4px solid var(--tone);padding:14px 16px}
+.tile h3,.tile .num{color:var(--tone)}.tile .num{font:600 14px var(--mono);margin-right:10px}
+.tile p{margin:5px 0 10px;font-size:14px;color:var(--sub)}
+.tile button,.flow button,.rel button,.compact{padding:4px 8px;font:600 14px/1.55 var(--mono)}
+.cell{display:flex;flex-wrap:wrap;gap:6px}
+.jumpto{border:0;background:none;padding:3px 0;color:var(--blue);font-size:14px}
+.blocktitle{margin:25px 0 12px}
+.flow{gap:7px;margin:10px 0}.flow span{font-size:13px;color:var(--sub)}
+.flow span:after{content:" ⟶";color:var(--teal);font-weight:bold}
+.flow b{width:92px;font-size:14px}
+.extras .tile{border-top:0}
+.atlas{display:grid;grid-template-columns:300px minmax(0,1fr);gap:15px;align-items:start}
+aside{position:sticky;top:10px;min-width:0}.list{padding:12px;display:flex;flex-direction:column;max-height:calc(100vh - 24px)}
+#choices{overflow:auto;margin-top:8px;min-height:0}
+select{padding:7px;background:var(--paper);border:1px solid var(--line);border-radius:6px;max-width:100%}aside select{width:100%}
+#choices button{display:block;width:100%;padding:7px 9px;margin-bottom:2px;border-color:transparent}
+#choices button.on{background:#e9f3ff;border-color:#b6d4f2;color:var(--blue)}
+#choices b{display:block;font:600 14px/1.55 var(--mono)}
+#choices small{font:12px/1.4 var(--mono)}
+#stats{padding-top:9px}#stats button{padding:1px 7px;font-size:12px}
+.sheet{padding:22px}.sheet h2{font:600 23px/1.5 var(--mono);overflow-wrap:anywhere}
+.tag{font:600 12px/1.5 var(--mono);padding:2px 6px;color:var(--blue);background:#edf5ff;border-radius:4px;display:inline-block}
+.tag.pure{background:#fff1d9;color:#8a4700}.tag.override{color:var(--teal);background:#e3f5ef}
+.tag.static{background:#f4eaff;color:var(--mauve)}.tag.access{background:#edf1f5;color:#485f72}.tags{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.source{font:13px/1.6 var(--mono);overflow-wrap:anywhere}
+.desc{margin:11px 0 5px}.note{background:#edf6fa;border-left:3px solid var(--blue);padding:10px 13px;border-radius:0 6px 6px 0;margin:13px 0}
+.relation{grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr) 30px minmax(0,1fr);gap:0;align-items:center;margin:17px 0}
+.rel{background:var(--bg);padding:13px;overflow-wrap:anywhere}
+.rel.self{background:var(--ink);color:#fff;border-color:var(--ink);text-align:center}
+.rel.self small{color:#c4dee9}
+.arrow{text-align:center;color:var(--teal);font-size:20px}
+.rel button{margin:4px 0 0;max-width:100%;display:block;font-size:13px}
+.rel small{display:block}.rel span{display:block;font-size:13px}
+.tools{gap:6px;margin:17px 0 9px}.tools button{font-size:14px}
+.fn{padding:12px 0;border-top:1px solid var(--line);scroll-margin-top:12px}
+.fn code{display:block;line-height:1.6;color:var(--ink);font-size:14.5px;margin:5px 0}
+.fn b{color:var(--blue)}.fn a{margin-right:8px;font-size:13px}.fn.hit{background:#fff7df}
+.fn .jumpto{font:13px var(--mono);margin:4px 7px 0 0;padding:2px 5px;border:1px solid var(--line)}
+#methods>h3{margin-top:16px;margin-bottom:8px}
+details{margin:11px 0}summary{font-weight:600;color:var(--blue)}details p{margin:6px 0}
+.poster{overflow:auto;border:1px solid var(--line);border-radius:8px;background:#f5f7fa}
+.poster svg{display:block;width:100%;height:auto;min-width:1050px}
+.poster g[data-id]{cursor:pointer}.poster g[data-id]:hover text{fill:#005cbb;text-decoration:underline}
+[hidden]{display:none!important}footer{border-top:1px solid var(--line);margin-top:28px;padding-top:15px;color:var(--sub);font-size:13px}
+@media(max-width:1020px){.atlas{grid-template-columns:248px minmax(0,1fr)}.sheet{padding:16px}.bar{gap:12px}.grid,.extras{gap:8px}.tile{padding:12px}.tile h3{font-size:16px}.relation{display:flex;flex-direction:column;align-items:stretch}.arrow{transform:rotate(90deg);line-height:26px;width:27px;margin:auto}.rel button{display:inline-block;margin-right:4px}}
+@media(max-width:760px){.wrap{width:100%;padding-left:14px;padding-right:14px}main{padding-top:16px!important}.grid,.extras,.atlas{grid-template-columns:1fr}.grid{gap:10px}aside{position:static}.list{max-height:315px}.bar{padding:14px 0 9px}nav{gap:12px;font-size:14px}.brand{font-size:11px}h1{font-size:22px}.sheet h2{font-size:19px}.flow b{width:100%}.tile button,.rel button,.compact,.flow button,.tools button{min-height:40px}.poster svg{min-width:1130px}.fn code{font-size:14px}.tile .head{gap:3px}.sheet{padding:13px}#search{width:100%}}
+@media print{header,aside,.tools,footer,.posterIntro{display:none!important}.wrap,.atlas{display:block;width:100%;padding:0}.fn,.tile,.box{break-inside:avoid}.poster{border:none;overflow:visible}.poster svg{min-width:0;width:100%;max-height:94vh}.sheet{border:0;padding:0}body{background:white}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="bar">
+<div><div class="brand">SPIRE CAMPAIGN  /  <span id="rev"></span></div><h1>项目架构与类图</h1></div>
+<input type="search" id="search" placeholder="搜索类、函数或文件，例如 submitChoice" aria-label="搜索类、函数或文件">
+</div>
+<nav aria-label="浏览视图"><a href="#overview">九层总览</a><a href="#graph">继承全图</a><a href="#type">类与函数</a><a href="#legend">读图说明</a></nav>
+</div></header>
+<main class="wrap">
+<section id="overview">
+<div class="intro head"><div><h2>从模块找到代码</h2><p class="muted">点类名查看父类、子类、函数签名和源码。点模块名旁的“全部”查看跨目录实现。</p></div><a href="#graph">查看完整继承图 ↗</a></div>
+<div class="grid" id="matrix"></div>
+<div class="extras" id="others"></div>
+<h2 class="blocktitle">对象如何协作</h2>
+<div class="box" id="flow"></div>
+<h2 class="blocktitle">跟着一个例子读继承</h2>
+<div class="box" id="examples"></div>
+</section>
+<section id="graph" hidden>
+<div class="intro head posterIntro"><div><h2>按基类查看全部直接继承</h2><p class="muted">点击图中的项目类型打开详情。窄屏可左右滑动。</p></div><div class="row"><button id="zoom">原始尺寸</button><a href="class-map.svg" download>下载 SVG</a></div></div>
+<div class="poster"><!--POSTER--></div>
+</section>
+<section id="type" class="atlas" hidden>
+<aside class="list">
+<select id="area" aria-label="按模块筛选"></select>
+<div class="head small" id="stats"></div><div id="choices"></div>
+</aside>
+<article class="sheet" id="detail" aria-live="polite"></article>
+</section>
+<section id="legend" hidden>
+<div class="box">
+<h2>如何读这张图</h2>
+<p class="desc">三角箭头指向基类。例如 <code>Player ─▷ Combatant</code> 表示玩家能复用战斗单位的生命值和格挡方法。<code>RunState</code> 用成员变量保存本场战斗的引擎，这种持有关系只出现在总览与字段页。</p>
+<div id="guide"></div>
+<h3 class="blocktitle">统计范围</h3><p id="counts"></p>
+<p class="desc">以根工程的正式源码目录为边界，纳入 Win32、Android、命令行、共享模块和 Python 云中继。包含头文件、实现文件中的具名类型、嵌套类型和匿名命名空间，合并不同平台条件分支。跳过测试、旧版副本、转发头、第三方库内部和函数体内的临时类型。外部父类只列项目直接继承的名称。</p>
+<p class="desc">函数页保留声明和重载，类外定义回链到声明。自由函数按源文件分别展示声明和实现。字段页省略部分初始化值。索引依据语法树生成，只展开 Cocos 的 <code>CREATE_FUNC</code>，不展开隐式特殊成员、模板实例与其他预处理宏。重写来源按继承链、名称、参数数量及 const 限定关联，最终以编译器与完整签名为准。</p>
+<p class="desc">祖先页列出祖先显式声明的公开和受保护方法，排除构造、析构和赋值运算符。它用于追溯来源，不推断重载隐藏或实际可见性。未列派生类的接口在本次扫描中没有直接派生定义。Python 方法与 Java 的 <code>@Override</code> 分开统计。</p>
+</div>
+</section>
+<footer>SpireCampaign · <span id="foot"></span> · 离线阅读无需服务器。源码链接指向本地仓库。请保留 docs 和 src 的相对位置。</footer>
+</main>
+<script id="data" type="application/json">/*ATLAS*/null</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const D=JSON.parse($('data').textContent), C=D.classes, areas=D.areas;
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const fileName=s=>s.split('/').pop();
+function short(r){
+  if(r.kind==='Java')return r.q.split('.').pop();
+  return r.q.replace(/^spire::/,'').replace(/^.*?::(?=[A-Za-z_]\w*(<.*>)?$)/,'');
+}
+const label=r=>r.q.endsWith('::Impl')?r.q.split('::').slice(-2).join('::'):short(r);
+function edge(k){return typeof k==='number'}
+const kids=C.map(()=>[]);
+for(const r of C){
+  r.areas=new Set([r.area]);
+  for(const b of r.bases)if(edge(b.id))kids[b.id].push(r);
+  for(const f of r.funcs)for(const [p] of f.impl||[])r.areas.add(D.files[p]);
+}
+const groups=new Map();
+for(const f of D.free){
+  if(!groups.has(f.file))groups.set(f.file,{file:f.file,q:fileName(f.file),area:D.files[f.file],areas:new Set([D.files[f.file]]),kind:'自由函数',line:f.line,funcs:[],fields:[],bases:[]});
+  groups.get(f.file).funcs.push(f);
+}
+const all=C.concat([...groups.values()]);
+all.forEach((r,i)=>{r.id=i;r.search=[r.q,r.file,...r.funcs.flatMap(f=>[f.name,...(f.impl||[]).map(x=>x[0])])].join('\n').toLowerCase()});
+const find=s=>all.find(r=>r.q===s)||all.find(r=>label(r)===s);
+const btn=(id,s='',cls='')=>'<button class="'+cls+'" data-go="'+id+'">'+esc(s||label(all[id]))+'</button>';
+const named=s=>btn(find(s).id,s);
+const tiles={
+'G-L':['管理冒险、用户偏好与联机会话','GameSession','UserSettings'],
+'G-I':['接收菜单、输入框和大厅操作','TouchInputField','MultiplayerLobbyScene'],
+'G-R':['绘制标题页、大厅和公共控件','TitleScene','UiTheme','PauseMenuOverlay'],
+'R-L':['推进地图、商店、结算与存档','RunState','RunSession','ShopModel','CoopAuthority'],
+'R-I':['处理选路、交易和奖励领取','RoomActions.cpp','MapInput.cpp','ShopScene'],
+'R-R':['显示地图、房间与奖励界面','MapScene','ShopScene','RewardOverlay'],
+'B-L':['校验意图，执行动作，结算回合','BattleService','CombatEngine','Combatant','IMonsterAI'],
+'B-I':['解析触摸或鼠标输入，提交操作','CombatScene','BattleInteractionLayer','BattleInputPerception'],
+'B-R':['查询命中位置，播放事件与动画','BattleRenderer','Playback','HandView'],
+'APP':['启动程序并选择图形或命令行入口','AppDelegate','SceneNavigator','Console','AppActivity'],
+'LIB':['提供网络传输、事件日志和内容接口','IMultiplayerTransport','NetMultiplayerTransport','IContentCatalog'],
+'NET':['管理房间，转发指令、快照和重连消息','SpireCloudServer','RoomState','ClientSession']
+};
+$('rev').textContent=D.version;
+$('foot').textContent=Object.keys(D.files).length+' 个文件 · '+C.length+' 个具名类型 · '+C.reduce((n,r)=>n+r.funcs.length,0)+' 个成员函数与方法';
+for(const [area,[description,...types]] of Object.entries(tiles)){
+ const tint=({'L':'blue','I':'teal','R':'mauve'})[area[2]]||'ink';
+ $(area.includes('-')?'matrix':'others').innerHTML+='<div class="tile" style="--tone:var(--'+tint+')"><div class="head"><h3><span class="num">'+area+'</span>'+areas[area]+'</h3><button class="jumpto" data-area="'+area+'">全部 ↗</button></div><p>'+description+'</p><div class="cell">'+types.map(named).join('')+'</div></div>';
+}
+function chain(title,...steps){
+ return '<div class="flow"><b>'+title+'</b>'+steps.map((s,i)=>i%2?'<span>'+s+'</span>':named(s)).join('')+'</div>';
+}
+$('flow').innerHTML=chain('会话所有权','GameSession','持有','RunState','战斗期间持有','CombatEngine','持有动作队列','ActionPipeline')+
+chain('战斗接入','CombatScene','装配','BattleInteractionLayer','提交意图','BattleService','本地出牌调用','CombatEngine')+
+chain('联机裁定','NetMultiplayerTransport','房主收取指令后交给','CoopAuthority','修改并生成快照','RunState')+
+chain('消息中继','SpireCloudServer','管理','RoomState','记录连接','ClientSession');
+$('examples').innerHTML=chain('共享能力','Player','继承','Combatant')+
+chain('动作执行','DamageAction','继承','ActionBase','继承','IAction')+
+chain('策略替换','JawWormAI','重写 rollNextMove()','IMonsterAI')+
+chain('界面实现','BattleRenderer','实现','IBattleLayoutQuery')+
+'<p class="note">在 DamageAction 里查看 execute() 的重写来源，再点“祖先声明”。ActionBase 负责提供 typeName()，具体动作负责执行伤害。</p>';
+const guide=[
+ ['virtual','基类允许子类提供不同实现。通过基类指针或引用调用时，根据对象的实际类型选择实现。'],
+ ['= 0','纯虚函数。只要某个纯虚函数还没有最终实现，这个类就不能直接创建对象。'],
+ ['override','编译器会检查该函数是否真的重写了某个基类虚函数。子类可以省略 virtual。'],
+ ['final','类上的 final 禁止继续派生。函数上的 final 禁止继续重写。'],
+ ['static','静态成员函数可通过类名调用，不需要具体对象，也不能是虚函数。'],
+ ['public / protected / private','公开成员对外可用，受保护成员可由派生类使用，私有成员主要由本类访问。public 继承保留访问级别，private 继承会把继承来的公开与受保护成员变成私有。'],
+ ['~Class()','析构函数在对象销毁时运行。通过基类指针删除派生对象时，虚析构可确保派生对象得到正确清理。'],
+ ['重载与重写','同一类的多个同名函数可通过参数或限定符区分，这叫重载。派生类为基类虚函数提供匹配的实现，才叫重写。']
+];
+$('guide').innerHTML=guide.map(([k,v])=>'<div class="fn"><b class="mono">'+esc(k)+'</b>　'+v+'</div>').join('');
+$('counts').textContent=$('foot').textContent+'。共 '+C.reduce((n,r)=>n+r.bases.length,0)+' 条直接继承关系。';
+$('area').innerHTML='<option value="">全部模块</option>'+Object.entries(areas).map(([a,s])=>'<option value="'+a+'">'+a+' · '+s+'</option>').join('');
+let chosen=find('CombatScene'),mode='all',view='',query='',scope='';
+const info={
+  GameSession:'会话基类管理 RunState、偏好设置与联机对象。两个纯虚方法由图形端和命令行端分别提供存档与设置路径。',
+  Combatant:'Player 和 Monster 共用生命、格挡和状态效果。这里显式声明的虚函数只有析构函数，heal()、gainBlock() 等是普通成员函数。',
+  Player:'继承 Combatant 的生命和格挡操作，自己增加职业、能量、遗物等数据。可切到“祖先声明”查看 heal() 等函数。',
+  Monster:'继承 Combatant 的通用属性。敌人下一步怎样行动由 IMonsterAI 的不同实现决定。',
+  IMonsterAI:'rollNextMove() 是纯虚函数。onCombatStart() 有空的默认实现，只有需要开场行为的策略才需要重新实现它。',
+  IAction:'模板参数代表动作执行所需的上下文。队列用同一接口依次执行伤害、抽牌等不同动作。',
+  ActionBase:'模板接收具体派生类作为参数，借助 Derived::StaticTypeName() 实现 typeName()。execute() 留给具体动作。',
+  DamageAction:'沿两级继承找到 IAction::execute()。DamageAction 负责执行伤害并重写视觉延迟，类型名由 ActionBase 提供。',
+  CombatScene:'同时继承一个引擎场景和三个项目接口。update() 是引擎回调，getDeckCards() 来自 IDeckViewData。它把输入层、渲染器与已有服务连接起来。',
+  BattleRenderer:'用 IBattleLayoutQuery 回答“点到了什么”，用 IBattleUiFeedback 呈现拖拽、提示和选择反馈。',
+  BattleService:'战斗公共入口。检查、提交、查询牌堆与读取事件都经过此类。内部细节可以搜索 BattleService::Impl。',
+  RunState:'保存一局冒险的状态。战斗期间通过成员持有引擎和战斗服务，切到“字段”可查看 combat_ 与 localBattle_。',
+  CombatEngine:'执行战斗规则。持有动作队列并使用战斗状态机、事件总线和随机数流。',
+  ShopScene:'声明位于单局渲染目录。init() 在渲染目录，purchaseProduct() 和 buyCard() 等方法实现在单局交互目录。',
+  IMultiplayerTransport:'统一指令和快照收发。部分虚函数有默认实现，使用“仅纯虚”可以看到具体实现必须补齐的部分。',
+  SpireCloudServer:'运行于独立的 Python 进程。中继负责房间和消息转发，游戏规则由房主客户端裁定。'
+};
+function source(p,n,prefix=''){
+  return '<a class="source" target="_blank" rel="noopener" href="'+D.github+encodeURI(p)+'">'+esc(prefix+p+'#L'+n)+' ↗</a>';
+}
+const mark=(v,c='')=>'<span class="tag '+c+'">'+esc(v)+'</span>';
+function ancestors(r){
+  const seen=new Set();
+  function visit(x){for(const b of x.bases)if(edge(b.id)&&!seen.has(b.id)){seen.add(b.id);visit(C[b.id])}}
+  visit(r);return Array.from(seen,i=>C[i]);
+}
+function family(r){
+ const children=kids[r.id]||[];
+ if(!(r.bases.length||children.length))return '';
+ const left=r.bases.map(b=>'<div><small>'+esc(b.access)+'</small>'+(edge(b.id)?btn(b.id,b.type):'<span class="mono">'+esc(b.type)+' · 外部</span>')+'</div>').join('');
+ const right=children.map(c=>btn(c.id)).join(' ');
+ const arrow='<div class="arrow" aria-hidden="true">◁─</div>';
+ return '<div class="relation"><div class="rel"><b>直接基类</b>'+(left||'<small>无显式基类</small>')+'</div>'+(left?arrow:'<div></div>')+
+ '<div class="rel self"><small>所选类型</small><br><b class="mono">'+esc(label(r))+'</b></div>'+(right?arrow:'<div></div>')+
+ '<div class="rel"><b>直接派生类 · '+children.length+'</b>'+(children.length>6?'<details><summary>展开全部</summary>'+right+'</details>':right||'<small>未发现直接派生</small>')+'</div></div>';
+}
+function isVirtual(f){return f.flags.some(k=>['pure','virtual','override','@Override'].includes(k))}
+function matchFn(f){
+ if(!query)return false;
+ return f.name.toLowerCase().includes(query)||(f.impl||[]).some(([path])=>path.toLowerCase().includes(query));
+}
+function member(f,r){
+ const flags=f.flags.map(k=>mark(k==='pure'?'纯虚 = 0':k==='macro'?'CREATE_FUNC':k,k==='@Override'?'override':k)).join(' ');
+ const where=f.file||r.file;
+ const suffix=(f.impl||[]).map(([p,n])=>'<div>'+source(p,n,D.files[p]+' · 实现 ')+'</div>').join('');
+ const from=(f.from||[]).map(i=>btn(i,'重写自 '+label(C[i])+'::'+f.name+'()','jumpto')).join(' ');
+ const start=esc(f.sig),name=esc(f.name),at=start.indexOf(name+'(');
+ const text=at<0?start:start.slice(0,at)+'<b>'+name+'</b>'+start.slice(at+name.length);
+ const ns=f.scope?'<small class="mono">'+esc(f.scope)+'</small>':'';
+ return '<div class="fn'+(matchFn(f)?' hit':'')+'"><div class="tags">'+mark(f.access,'access')+flags+ns+'</div><code>'+text+'</code>'+
+ source(where,f.line,D.files[where]+' · ')+suffix+from+'</div>';
+}
+function showMethods(){
+ const r=chosen;
+ let output='';
+ if(mode==='anc'){
+   for(const p of ancestors(r)){
+    const items=p.funcs.filter(f=>!['private'].includes(f.access)&&!f.name.startsWith('~')&&f.name!=='operator='&&f.name!==short(p).split('<')[0]);
+    output+='<h3>'+btn(p.id,label(p)+' · '+items.length+' 个方法','compact')+'</h3>'+items.map(f=>member(f,p)).join('');
+   }
+ }else if(mode==='fields'){
+   output=r.fields.map(([s,n,a])=>'<div class="fn">'+mark(a,'access')+'<code>'+esc(s)+'</code>'+source(r.file,n)+'</div>').join('');
+ }else{
+   let items=r.funcs.filter(f=>mode==='all'||(mode==='virtual'&&isVirtual(f))||(mode==='pure'&&f.flags.includes('pure'))||(mode==='over'&&f.flags.some(k=>['override','@Override'].includes(k)))||(mode==='area'&&(f.impl||[]).some(([p])=>D.files[p]===scope)));
+   if(query)items.sort((a,b)=>Number(matchFn(b))-Number(matchFn(a)));
+   output=items.map(f=>member(f,r)).join('');
+ }
+ $('methods').innerHTML=output||'<p class="muted">当前范围没有对应的显式声明。</p>';
+ document.querySelectorAll('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===mode?'true':'false'));
+}
+function showDetail(){
+ const r=chosen;
+ if(!r){$('detail').innerHTML='<h3>没有符合条件的条目</h3><p>可更换模块，或尝试搜索较短的函数名。</p>';return}
+ const pure=r.funcs.filter(f=>f.flags.includes('pure')).length;
+ const vr=r.funcs.filter(isVirtual).length;
+ const over=r.funcs.filter(f=>f.flags.some(k=>k==='override'||k==='@Override')).length;
+ let tabs=[['all',r.kind==='自由函数'?'文件内函数':'自身方法',r.funcs.length],['virtual','虚函数与重写',vr],['pure','仅纯虚',pure],['over','重写',over],['fields',r.kind==='enum'?'枚举值':'字段',r.fields.length],['anc','祖先声明',ancestors(r).length]].filter(t=>t[2]);
+ const split=scope&&r.area!==scope;
+ if(split)tabs.unshift(['area',areas[scope]+'实现',r.funcs.filter(f=>(f.impl||[]).some(([p])=>D.files[p]===scope)).length]);
+ if(!tabs.some(t=>t[0]===mode))mode=tabs.length?tabs[0][0]:'all';
+ const explain=info[label(r)];
+ const intro=[mark(r.kind,'access'),mark(r.area+' '+areas[r.area]),r.final?mark('final','static'):'',pure?mark('声明纯虚函数','pure'):''].join(' ');
+ $('detail').innerHTML='<div class="tags">'+intro+'</div><h2>'+esc(r.q)+'</h2>'+
+ (r.template?'<code>template'+esc(r.template)+'</code><br>':'')+source(r.file,r.line)+
+ (explain?'<p class="desc">'+explain+'</p>':'')+family(r)+
+ (pure&&!(kids[r.id]||[]).length?'<p class="note">在扫描范围内未找到直接继承这个接口的类型。</p>':'')+
+ '<div class="tools">'+tabs.map(([id,n,c])=>'<button data-mode="'+id+'">'+n+' · '+c+'</button>').join('')+'</div>'+
+ '<div id="methods"></div>';
+ showMethods();
+}
+function matches(){
+ const score=r=>label(r).toLowerCase()===query?0:label(r).toLowerCase().startsWith(query)?1:r.funcs.some(f=>f.name.toLowerCase()===query)?2:r.q.toLowerCase().includes(query)?3:4;
+ return all.filter(r=>(!scope||r.areas.has(scope))&&(!query||r.search.includes(query)))
+  .sort((a,b)=>(query?score(a)-score(b):0)||label(a).localeCompare(label(b)));
+}
+function refresh(auto=false){
+ const results=matches();
+ if(auto||!results.includes(chosen))chosen=results[0];
+ $('area').value=scope;
+ $('stats').innerHTML='<span>'+results.length+' 个条目</span>'+((scope||query)?'<button id="reset">清除筛选</button>':'');
+ $('choices').innerHTML=results.map(r=>{
+   const inside=(query&&r.funcs.find(matchFn))||null;
+   const extra=inside?inside.name+'()':r.kind==='自由函数'?r.file:r.q!==label(r)?r.q:r.kind;
+   return '<button class="'+(r===chosen?'on':'')+'" data-select="'+r.id+'"><b>'+esc(label(r))+'</b><small>'+esc(r.area+' · '+extra)+'</small></button>';
+ }).join('');
+ mode=chosen&&scope&&chosen.area!==scope?'area':'all';
+ showDetail();
+ const current=document.querySelector('#choices .on');
+ if(current)$('choices').scrollTop=Math.max(0,current.offsetTop-$('choices').offsetTop-60);
+}
+function route(){
+ const [tab,id]=location.hash.slice(1).split('/');
+ view=['overview','graph','type','legend'].includes(tab)?tab:'overview';
+ for(const name of ['overview','graph','type','legend'])$(name).hidden=name!==view;
+ document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.hash==='#'+view?'page':'false'));
+ if(view==='type'){
+   if(id!==undefined&&all[Number(id)])chosen=all[Number(id)];
+   if(chosen&&!matches().includes(chosen)){$('search').value='';query='';scope=''}
+   refresh();
+ }else{query='';scope='';$('search').value=''}
+ window.scrollTo(0,0);
+}
+function navigate(hash){
+ if(location.hash===hash)route();else location.hash=hash;
+}
+function filter(){
+ if(view!=='type'||location.hash!=='#type'){
+   history.replaceState(null,'','#type');view='type';
+   for(const name of ['overview','graph','legend'])$(name).hidden=true;
+   $('type').hidden=false;
+   document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.hash==='#type'?'page':'false'));
+ }
+ refresh(true);
+}
+$('search').addEventListener('input',e=>{query=e.target.value.toLowerCase().trim();filter()});
+$('area').addEventListener('change',e=>{scope=e.target.value;filter()});
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-go],[data-area],[data-select],[data-id],[data-mode],#reset');
+ if(!el)return;
+ const d=el.dataset;
+ if(d.mode){mode=d.mode;showMethods();return}
+ if(el.id==='reset'){query='';scope='';$('search').value='';filter();return}
+ if(d.area){scope=d.area;query='';$('search').value='';chosen=matches()[0];navigate('#type/'+chosen.id);return}
+ if(d.select!==undefined){chosen=all[d.select];history.pushState(null,'','#type/'+d.select);refresh();if(innerWidth<=760)$('detail').scrollIntoView();else window.scrollTo(0,0);return}
+ scope='';query='';$('search').value='';navigate('#type/'+(d.go??d.id));
+});
+const svg=document.querySelector('.poster svg');
+$('zoom').onclick=()=>{const large=svg.style.width==='1680px';svg.style.width=large?'100%':'1680px';$('zoom').textContent=large?'原始尺寸':'适应宽度'};
+const exportLink=document.querySelector('[download]');
+exportLink.addEventListener('click',()=>{
+ if(exportLink.href.startsWith('blob:'))URL.revokeObjectURL(exportLink.href);
+ const copy=svg.cloneNode(true);copy.removeAttribute('style');
+ exportLink.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)],{type:'image/svg+xml'}));
+ exportLink.download='class-map.svg';
+});
+window.addEventListener('hashchange',route);
+route();
+</script>
+</body>
+</html>

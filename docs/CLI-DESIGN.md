@@ -13,7 +13,7 @@
 
 ## 2. 命令行模式启动
 
-- 在 `application/win32/main.cpp` 解析完整命令行，检测 `--bycmd`。
+- 在 `src/application/win32/main.cpp` 解析完整命令行，检测 `--bycmd`。
 - 无 `--bycmd`：沿用现有 `AppDelegate` / `Director` 启动流程。
 - 有 `--bycmd`：
   - 不创建 `AppDelegate`、`Director`、`GLView`，不初始化音频。
@@ -26,17 +26,17 @@
   - 工作目录保持 exe 所在目录；内容从 `Resources/data` 加载。
   - 存档/设置使用与 GUI 相同的路径：`%LOCALAPPDATA%\SpireCampaign\save_run.json`、`settings.json`，保证与 GUI 互通。
   - 复用现有逻辑层：`RunState`、`CommandDispatcher`、`CoopAuthority`、`RunStateSnapshot`、`BattleService`、`GameSession`、`NetMultiplayerTransport` 等；不复制规则。
-  - 联机大厅逻辑部分在 `global/interaction/MultiplayerLobbySceneActions.cpp` 且依赖 Cocos 场景，需要抽出可复用的非 UI 逻辑，或直接基于 `NetMultiplayerTransport` 实现等价流程；CLI 不依赖 Cocos 节点/Director。
+  - 联机大厅逻辑部分在 `src/global/interaction/MultiplayerLobbySceneActions.cpp` 且依赖 Cocos 场景，需要抽出可复用的非 UI 逻辑，或直接基于 `NetMultiplayerTransport` 实现等价流程；CLI 不依赖 Cocos 节点/Director。
   - 交互循环：逐行读取 stdin 执行；每行输出后 flush；等待输入时也轮询联机网络（输入线程或定时轮询）；收到快照/拒绝/断开时输出 `【联机】...` 并刷新状态；EOF 视为关闭游戏，安全退出并关闭日志文件。
 
 ## 3. 架构分层
 
 建议新增/调整以下部分（具体文件可调整，但需遵守层边界）：
 
-- **CLI 运行器**：`application/cli/`（或独立无 Cocos 依赖目录），负责：
+- **CLI 运行器**：`src/application/cli/`（或独立无 Cocos 依赖目录），负责：
   - 参数解析、控制台接入、主循环、阶段状态机、命令解析与分发、控制台输出格式化（ConsoleView）。
   - 复用逻辑层与现有命令分发；不依赖 Cocos。
-- **日志设施**：`shared/logging/`（无 Cocos 依赖，可被 logic/interaction/CLI 共用）：
+- **日志设施**：`src/shared/logging/`（无 Cocos 依赖，可被 logic/interaction/CLI 共用）：
   - `EventLog`：文件打开/持续写入/关闭（仅关闭游戏或进程退出时）、区段管理、时间戳边界行、事件行、状态快照行、线程安全、RAII。
   - `LogView`：全体玩家完整状态格式化（用于日志）。
   - `ConsoleView`：按控制台可见性过滤的状态格式化（可放在 CLI 运行器或 shared，若 shared 则只做纯数据格式化）。

@@ -3,10 +3,10 @@
 ## 仓库与环境
 - 仓库：D:\cxsjfs2026_assignment\assignment\slay_the_tower
 - 分支：integration/nine-layers-241。就在当前分支修改，不切换、不新建分支、不提交 git。
-- 工程：Cocos2d-x 3.17 / C++17 / Win32 x86；桌面目标 SpireCampaign.exe，入口 application/win32/main.cpp（_tWinMain）。
+- 工程：Cocos2d-x 3.17 / C++17 / Win32 x86；桌面目标 SpireCampaign.exe，入口 src/application/win32/main.cpp（_tWinMain）。
 - 仅做 Win32；不做 Android/APK。
 - 构建和测试命令见 README.md（VS 2026 开发者 PowerShell，需 COCOS317_STAGE；ctest）。
-- 先阅读：README.md、docs/WIN32-PLAY.md、docs/CLI-DESIGN.md、INTEGRATION-CHECKLIST.md、team-responsibilities.md、battle-layer-api.md、battle-layer-behavior-guide.md、run-layer-api.md、run-layer-behavior-guide.md、integration/check_layers.py、application/win32/main.cpp、application/scenes/SceneNavigator.cpp、global/logic/GameSession.h/.cpp、global/logic/NetworkSession.cpp、run/logic/core/model/RunState.h/.cpp、run/logic/core/multiplayer/*、battle/logic/include/spire/battle/battle_service_api.hpp、battle/logic/src/battle/battle_service.cpp、battle/interaction/*、run/interaction/*、global/interaction/*，再制定实现计划。
+- 先阅读：README.md、docs/WIN32-PLAY.md、docs/CLI-DESIGN.md、INTEGRATION-CHECKLIST.md、team-responsibilities.md、battle-layer-api.md、battle-layer-behavior-guide.md、run-layer-api.md、run-layer-behavior-guide.md、tests/integration/check_layers.py、src/application/win32/main.cpp、src/application/scenes/SceneNavigator.cpp、src/global/logic/GameSession.h/.cpp、src/global/logic/NetworkSession.cpp、src/run/logic/core/model/RunState.h/.cpp、src/run/logic/core/multiplayer/*、src/battle/logic/include/spire/battle/battle_service_api.hpp、src/battle/logic/src/battle/battle_service.cpp、src/battle/interaction/*、src/run/interaction/*、src/global/interaction/*，再制定实现计划。
 
 ## 已确认的硬性需求
 1. 默认启动（不带 --bycmd）行为保持不变：打开正式 GUI；不创建控制台窗口；stdout/stderr 无输出；界面不出现任何命令行文案；事件日志照常写入文件。
@@ -15,18 +15,18 @@
 4. 所有交互模式（鼠标、键盘、触摸、命令行）的玩家选择都写入同一事件日志；日志只记录语义事件，不记录也不区分输入方式（例如鼠标、触摸或命令行选中同一张牌，日志都是“选中卡牌【打击】”）。
 5. 联机时：CLI 控制台显示严格按“当前游戏界面的实际可见效果”过滤；日志则记录全体玩家的完整信息（全可见，可用于复盘）。不修改网络协议、快照格式和战斗/单局规则。
 6. 命令行是独立交互层，不得替换或重写现有触摸/鼠标/键盘事件流；日志在语义动作点统一接入。
-7. 遵守九层目录边界，integration/check_layers.py 必须通过；不引入第三方依赖；不修改 cocos2dx/；不修改无关的未跟踪文件。
+7. 遵守九层目录边界，tests/integration/check_layers.py 必须通过；不引入第三方依赖；不修改 third_party/cocos2d-x-3.17/；不修改无关的未跟踪文件。
 8. 日志必须使用真实文件流：同一进程只打开一个日志文件，过程中逐条写入并 flush；单局结束（胜利/失败/放弃）或成功中途退出时**不关闭文件、不重开文件**，同一进程后续新局/继续游戏直接在原有文件基础上继续写入新区段；只有执行“关闭游戏”命令（`quit`/`exit`）或进程/窗口真正关闭（含 EOF、异常）时才停止写入并关闭文件（RAII 保证）。不得只在内存中累积到最后一次性写出。
 
 ## 命令行模式启动规则（Win32）
-- 在 application/win32/main.cpp 解析完整命令行（_tWinMain 的 lpCmdLine 或 GetCommandLineW/CommandLineToArgvW），检测 --bycmd。
+- 在 src/application/win32/main.cpp 解析完整命令行（_tWinMain 的 lpCmdLine 或 GetCommandLineW/CommandLineToArgvW），检测 --bycmd。
 - 无 --bycmd：走现有 AppDelegate/Director 流程，不输出到控制台。
 - 有 --bycmd：
   - 不创建 AppDelegate/Director/GLView，不初始化音频，不进入 Cocos 主循环。
   - 控制台接入：优先复用已继承/已重定向的 stdin/stdout/stderr（保证 `type script.txt | SpireCampaign.exe --bycmd` 这类管道给 Agent 自动测试可用）；标准句柄无效时调用 AttachConsole(ATTACH_PARENT_PROCESS)；仍无控制台时 AllocConsole。不要无条件打开 CONIN$/CONOUT$ 覆盖管道。
   - 正确设置 UTF-8 控制台输入输出（如 SetConsoleOutputCP(CP_UTF8)/SetConsoleCP(CP_UTF8) 或宽字符 API），保证中文提示、卡牌名、日志无乱码；重定向时输出 UTF-8。
   - 工作目录保持现有逻辑（exe 所在目录）；内容从 Resources/data 加载；存档/设置沿用与 GUI 相同的路径（%LOCALAPPDATA%\SpireCampaign\save_run.json、settings.json），保证与 GUI 存档互通。
-  - 复用现有逻辑层与命令层（RunState、CommandDispatcher、CoopAuthority、RunStateSnapshot、BattleService、GameSession/NetMultiplayerTransport 等），不得复制规则实现。联机大厅逻辑目前部分写在 global/interaction/MultiplayerLobbySceneActions.cpp 且依赖 Cocos 场景，需要抽出可复用的非 UI 逻辑或直接基于 NetMultiplayerTransport 实现等价流程，不能依赖 Cocos 节点/Director。
+  - 复用现有逻辑层与命令层（RunState、CommandDispatcher、CoopAuthority、RunStateSnapshot、BattleService、GameSession/NetMultiplayerTransport 等），不得复制规则实现。联机大厅逻辑目前部分写在 src/global/interaction/MultiplayerLobbySceneActions.cpp 且依赖 Cocos 场景，需要抽出可复用的非 UI 逻辑或直接基于 NetMultiplayerTransport 实现等价流程，不能依赖 Cocos 节点/Director。
   - 交互循环：逐行读取 stdin 并执行；每行输出后立即 flush；等待输入时也要轮询联机网络（可用独立输入线程或定时轮询）；收到快照/拒绝/断开时输出 `【联机】...` 并刷新状态；EOF 视为关闭游戏：安全退出（单人可保存，联机断开）并关闭日志文件。
 
 ## 联机可见性规则（控制台 vs 日志）
@@ -317,9 +317,9 @@
 - 新增代码放合适位置：日志工具放 shared（不依赖 Cocos，可被 logic/interaction/CLI 共用）；CLI 运行器放 application 或新建无 Cocos 依赖的 CLI 目录并加入 CMake（不要放进 logic）；复用 GameSession/NetMultiplayerTransport/CoopAuthority 等现有逻辑。
 - 需要两套状态格式化视图：ConsoleView（按“联机可见性 A”过滤）与 LogView（全体完整状态，供复盘）；两者共享底层数据访问，避免规则重复。
 - 日志模块需要：单局区段管理（开始/继续/中途退出/结束）、边界时间戳生成、全体状态格式化、事件记录（含查看类事件）、文件打开/持续写入/关闭（仅在关闭游戏或进程退出时）、线程安全、RAII 关闭；控制台与日志共用语义动作调用点；不得在单局结束/中途退出时关闭或重开文件。
-- 注意 CMake：`battle/interaction`、`run/interaction`、`global/interaction` 目录会被整体编译并链接 Cocos 头；无头 CLI 文件若放在这些目录会被动依赖 Cocos 头，优先放到 application/cli 或独立目录并加入 SpireCampaign 目标；保证 `cmake --build` 和 `ctest` 通过。
+- 注意 CMake：`src/battle/interaction`、`src/run/interaction`、`src/global/interaction` 目录会被整体编译并链接 Cocos 头；无头 CLI 文件若放在这些目录会被动依赖 Cocos 头，优先放到 src/application/cli 或独立目录并加入 SpireCampaign 目标；保证 `cmake --build` 和 `ctest` 通过。
 - 若联机大厅逻辑需要从 MultiplayerLobbySceneActions.cpp 抽取，保持 GUI 行为不变，CLI 与 GUI 共用同一套非 UI 逻辑；不得复制规则。
-- 不修改 cocos2dx/ 与无关未跟踪文件；不引入第三方依赖；不提交 git。
+- 不修改 third_party/cocos2d-x-3.17/ 与无关未跟踪文件；不引入第三方依赖；不提交 git。
 
 ## 测试与验收
 1. 编译检查（主要测试手段）：
