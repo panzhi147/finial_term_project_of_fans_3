@@ -102,7 +102,7 @@ tasks.register('syncGameAssets', Sync) {
         exclude "settings.json"
     }
     into('Resources/data') {
-        from "${projectDir}/../../battle/logic/data"
+        from "${projectDir}/../../src/battle/logic/data"
     }
 }
 
